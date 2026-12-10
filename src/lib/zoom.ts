@@ -38,7 +38,38 @@ export const ZOOM_CALL_EVENTS = new Set([
   "phone.callee_call_log_completed",
 ]);
 
+/**
+ * Which Zoom calls belong in the CRM: only Next Day Cleaning new-customer calls.
+ * The Zoom account also carries 3 other companies and the existing-customer lines.
+ * Inbound: routed through the "NextDay New" call queue (ext 808).
+ * Outbound: dialed from Next Day's number (ingest keeps only calls to known leads).
+ * Override with env NDC_QUEUE_EXTS / NDC_QUEUE_NAMES / NDC_NUMBERS (comma separated).
+ */
+const list = (v: string | undefined, d: string) => (v ?? d).split(",").map((x) => x.trim()).filter(Boolean);
+export const NDC = {
+  queueExts: list(process.env.NDC_QUEUE_EXTS, "808"),
+  queueNames: list(process.env.NDC_QUEUE_NAMES, "NextDay New").map((x) => x.toLowerCase()),
+  numbers: list(process.env.NDC_NUMBERS, "+12026157744"),
+};
+
+export type CallScope = "ndc_new" | "ndc_outbound" | "other";
+
+const s2 = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
+
+export function callScope(r: Record<string, unknown>, direction: "inbound" | "outbound"): CallScope {
+  if (direction === "outbound") {
+    const from = normalizePhone(s2(r.caller_did_number) ?? s2(r.caller_number));
+    return from && NDC.numbers.includes(from) ? "ndc_outbound" : "other";
+  }
+  const exts = [r.handler_ext_number, r.operator_ext_number].map(s2);
+  const names = [r.handler_name, r.operator_name].map((x) => s2(x)?.toLowerCase() ?? null);
+  if (exts.some((e) => e && NDC.queueExts.includes(e))) return "ndc_new";
+  if (names.some((n) => n && NDC.queueNames.includes(n))) return "ndc_new";
+  return "other";
+}
+
 export interface ParsedCall {
+  scope: CallScope;
   zoomCallId: string;
   /** Zoom call_id, shared by every leg (and the recording) of one phone call. */
   callId: string | null;
@@ -107,6 +138,7 @@ export function parseZoomCallEvent(body: Rec): ParsedCall[] {
     const answered = isAnswered(callDuration(r, false), result);
     const durationSec = answered ? callDuration(r, true) : 0;
     out.push({
+      scope: callScope(r, direction),
       zoomCallId: id,
       callId: str(r.call_id),
       direction,

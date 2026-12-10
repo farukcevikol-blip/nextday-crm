@@ -1,27 +1,12 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { callScope } from "@/lib/zoom";
 import { reprocessZoomEvents } from "@/lib/ingest";
 
 export const dynamic = "force-dynamic";
 
 type Rec = Record<string, any>;
 const cell = { padding: "4px 8px", borderBottom: "1px solid #eee", fontSize: 13 };
-
-/** Every phone number / extension / queue-like name anywhere in the record (incl. nested call_path). */
-function numbersIn(r: unknown): string[] {
-  const out = new Set<string>();
-  const walk = (v: unknown, key = "") => {
-    if (v && typeof v === "object") {
-      for (const [k, x] of Object.entries(v as Rec)) walk(x, k);
-    } else if (typeof v === "string" || typeof v === "number") {
-      const t = String(v);
-      if (/^\+?\d{3,15}$/.test(t) && /number|did|ext|phone/i.test(key)) out.add(t);
-      else if (/queue|path|node|name/i.test(key) && /new|service|cleaning|maid/i.test(t)) out.add(`${key}=${t}`);
-    }
-  };
-  walk(r);
-  return [...out];
-}
 
 /** One row per Zoom record, showing just the fields used for agent matching. */
 function rows(e: { event: string | null; body: unknown; createdAt: Date }) {
@@ -37,8 +22,9 @@ function rows(e: { event: string | null; body: unknown; createdAt: Date }) {
     callee: [r.callee_name, r.callee_ext_id, r.callee_number ?? r.callee_did_number].filter(Boolean).join(" / "),
     dur: r.duration ?? "",
     result: r.call_result ?? r.result ?? "",
-    numbers: numbersIn(r).join(" "),
-    fields: Object.keys(r).join(", "),
+    handler: [r.handler_name, r.handler_ext_number].filter(Boolean).join(" / "),
+    operator: [r.operator_name, r.operator_ext_number].filter(Boolean).join(" / "),
+    crm: r.owner ? "" : callScope(r, r.direction === "outbound" ? "outbound" : "inbound"),
   }));
 }
 
@@ -59,7 +45,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
   const { done } = await searchParams;
   const events = await prisma.webhookEvent.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const zoom = events.filter((e) => e.source === "zoom").flatMap(rows);
-  const cols = ["time", "event", "user", "owner", "dir", "caller", "callee", "dur", "result", "numbers", "fields"] as const;
+  const cols = ["time", "event", "user", "owner", "dir", "caller", "callee", "dur", "result", "handler", "operator", "crm"] as const;
   return (
     <>
       <form action={reprocess} style={{ marginBottom: 16 }}>

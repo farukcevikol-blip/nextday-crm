@@ -232,3 +232,15 @@ describe("names", () => {
     expect(normalizeName("  Cem ")).toBe("cem");
   });
 });
+
+describe("call scope (Next Day new customers only)", () => {
+  it("keeps NextDay New queue calls and Next Day outbound, drops the rest", async () => {
+    const { callScope } = await import("@/lib/zoom");
+    expect(callScope({ handler_name: "NextDay New", handler_ext_number: 808 }, "inbound")).toBe("ndc_new");
+    expect(callScope({ operator_ext_number: "808" }, "inbound")).toBe("ndc_new");
+    expect(callScope({ handler_name: "Fast Maid New", handler_ext_number: 806 }, "inbound")).toBe("other");
+    expect(callScope({ handler_ext_number: 809 }, "inbound")).toBe("other");
+    expect(callScope({ caller_did_number: "+12026157744" }, "outbound")).toBe("ndc_outbound");
+    expect(callScope({ caller_did_number: "+17035594555" }, "outbound")).toBe("other");
+  });
+});

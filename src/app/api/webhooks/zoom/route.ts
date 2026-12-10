@@ -37,12 +37,14 @@ export async function POST(req: Request) {
   await logWebhookEvent("zoom", body.event ?? null, body);
   if (ZOOM_RECORDING_EVENTS.has(body.event)) {
     const recs = parseZoomRecordingEvent(body);
-    for (const r of recs) await ingestZoomRecording(r);
-    return NextResponse.json({ recordings: recs.length });
+    let kept = 0;
+    for (const r of recs) if (await ingestZoomRecording(r)) kept++;
+    return NextResponse.json({ recordings: kept });
   }
   if (!ZOOM_CALL_EVENTS.has(body.event)) return NextResponse.json({ ignored: body.event });
 
   const calls = parseZoomCallEvent(body);
-  for (const c of calls) await ingestZoomCall(c);
-  return NextResponse.json({ stored: calls.length });
+  let kept = 0;
+  for (const c of calls) if (await ingestZoomCall(c)) kept++;
+  return NextResponse.json({ stored: kept, skipped: calls.length - kept });
 }

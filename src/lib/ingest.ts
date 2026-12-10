@@ -70,10 +70,14 @@ export async function logWebhookEvent(source: string, event: string | null, body
 }
 
 export async function ingestZoomCall(call: ParsedCall) {
+  // Only Next Day Cleaning new-customer calls belong here (see callScope).
+  if (call.scope === "other") return null;
+  // Outbound calls only count for leads that came in through the new-customer line,
+  // so calls to existing customers never create leads.
+  let lead = call.customerNumber ? await prisma.lead.findUnique({ where: { phone: call.customerNumber } }) : null;
+  if (call.scope === "ndc_outbound" && !lead) return null;
+  if (!lead && call.customerNumber) lead = await upsertLead({ phone: call.customerNumber, email: null });
   const agent = await findZoomAgent(call);
-  let lead = call.customerNumber
-    ? await upsertLead({ phone: call.customerNumber, email: null })
-    : null;
   // Only an answered (or outbound talked) leg assigns the lead to an agent.
   // A NEW lead's agent can still be corrected by a later answered leg.
   // An outbound attempt (even unanswered) gives an unassigned lead to the agent who dialed.
@@ -104,6 +108,9 @@ export async function ingestZoomCall(call: ParsedCall) {
 }
 
 export async function ingestZoomRecording(r: ParsedRecording) {
+  // Keep only recordings of calls we stored (i.e. Next Day new-customer calls).
+  const legs = r.zoomCallId ? await prisma.call.findMany({ where: { callId: r.zoomCallId } }) : [];
+  if (legs.length === 0) return null;
   // A recording owned by a user belongs to that user; a call-queue recording belongs
   // to whoever answered that call (the answered leg with the same Zoom call_id).
   let agent =
@@ -115,7 +122,7 @@ export async function ingestZoomRecording(r: ParsedRecording) {
     });
     agent = leg?.agent ?? null;
   }
-  const lead = r.customerNumber ? await upsertLead({ phone: r.customerNumber, email: null }) : null;
+  const leadId = legs.find((l) => l.leadId)?.leadId ?? null;
   return prisma.recording.upsert({
     where: { zoomRecordingId: r.zoomRecordingId },
     update: { downloadUrl: r.downloadUrl, agentId: agent?.id ?? undefined },
@@ -129,7 +136,7 @@ export async function ingestZoomRecording(r: ParsedRecording) {
       durationSec: r.durationSec,
       downloadUrl: r.downloadUrl,
       agentId: agent?.id ?? null,
-      leadId: lead?.id ?? null,
+      leadId,
     },
   });
 }
@@ -197,11 +204,10 @@ export async function ingestLaunch27Event(e: Launch27Event) {
 export async function reprocessZoomEvents() {
   const { parseZoomCallEvent, parseZoomRecordingEvent, ZOOM_CALL_EVENTS, ZOOM_RECORDING_EVENTS } = await import("./zoom");
   const events = await prisma.webhookEvent.findMany({ where: { source: "zoom" }, orderBy: { createdAt: "asc" } });
-  // Clear agents that only Zoom set (new leads with no Launch27 quote or booking), then re-derive them.
-  await prisma.lead.updateMany({
-    where: { status: "NEW", launch27QuoteId: null, bookings: { none: {} } },
-    data: { agentId: null },
-  });
+  // Rebuild everything Zoom created: calls, recordings, and leads that Launch27 never touched.
+  await prisma.recording.deleteMany({});
+  await prisma.call.deleteMany({});
+  await prisma.lead.deleteMany({ where: { status: "NEW", launch27QuoteId: null, bookings: { none: {} } } });
   let calls = 0;
   let recordings = 0;
   for (const e of events) {
