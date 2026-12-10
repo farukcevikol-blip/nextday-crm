@@ -58,7 +58,7 @@ describe("zoom", () => {
     });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
-      zoomCallId: "7311827452278728193",
+      zoomCallId: "20231212-557b",
       agentExtId: "ext-jane",
       agentName: "Jane Doe",
       customerNumber: "+14085333518",
@@ -73,6 +73,20 @@ describe("zoom", () => {
     });
     expect(c.agentExtId).toBe("ext-bob");
     expect(c.customerNumber).toBe("+17035550123");
+  });
+
+  it("attributes a queue call to the user whose log it is, and marks missed legs", () => {
+    const base = { call_id: "c1", direction: "inbound", caller_did_number: "+17035550199", callee_name: "Sales Queue", start_time: "2026-12-10T20:00:00Z" };
+    const [missed] = parseZoomCallEvent({
+      event: "phone.callee_call_history_completed",
+      payload: { object: { user_id: "u-zeliha", call_logs: [{ ...base, id: "log-z", duration: 0, result: "No Answer" }] } },
+    });
+    const [answered] = parseZoomCallEvent({
+      event: "phone.callee_call_history_completed",
+      payload: { object: { user_id: "u-cem", call_logs: [{ ...base, id: "log-c", duration: 95, result: "Call connected" }] } },
+    });
+    expect(missed).toMatchObject({ zoomCallId: "log-z", agentExtId: "u-zeliha", answered: false });
+    expect(answered).toMatchObject({ zoomCallId: "log-c", agentExtId: "u-cem", answered: true, customerNumber: "+17035550199" });
   });
 
   it("skips records without id or start time", () => {

@@ -49,6 +49,13 @@ export interface ParsedCall {
   startedAt: Date;
   durationSec: number;
   result: string | null;
+  answered: boolean;
+}
+
+/** A leg counts as handled by the agent only if they actually talked to the customer. */
+export function isAnswered(durationSec: number, result: string | null): boolean {
+  if (result && /miss|no answer|unanswer|voicemail|reject|busy|abandon|cancel/i.test(result)) return false;
+  return durationSec > 0;
 }
 
 type Rec = Record<string, unknown>;
@@ -66,19 +73,23 @@ export function parseZoomCallEvent(body: Rec): ParsedCall[] {
     (Array.isArray(object.call_logs) && (object.call_logs as Rec[])) ||
     (Array.isArray(object.call_history) && (object.call_history as Rec[])) ||
     [object];
-  const fallbackUserExt = str(object.extension_id) ?? str(object.user_id);
+  // The Zoom user who owns this call log (one event is sent per participating user).
+  const ownerId = str(object.user_id) ?? str(object.extension_id);
   const out: ParsedCall[] = [];
   for (const r of list) {
-    const id = str(r.call_id) ?? str(r.id);
+    // Prefer the per-user log id so a missed ring and the answered leg are stored separately.
+    const id = str(r.id) ?? str(r.call_id);
     const start = str(r.start_time) ?? str(r.date_time);
     if (!id || !start) continue;
     const direction = r.direction === "outbound" ? "outbound" : "inbound";
     const fromNumber = normalizePhone(str(r.caller_did_number) ?? str(r.caller_number));
     const toNumber = normalizePhone(str(r.callee_did_number) ?? str(r.callee_number));
     const agentExtId =
-      (direction === "inbound" ? str(r.callee_ext_id) : str(r.caller_ext_id)) ?? fallbackUserExt;
-    const agentName =
-      (direction === "inbound" ? str(r.callee_name) : str(r.caller_name)) ?? str(object.user_name);
+      ownerId ?? (direction === "inbound" ? str(r.callee_ext_id) : str(r.caller_ext_id));
+    // The log owner's name: callee events belong to the callee, caller events to the caller.
+    const ev = String(body.event ?? "");
+    const ownerIsCallee = ev.includes("callee") || (!ev.includes("caller") && direction === "inbound");
+    const agentName = str(object.user_name) ?? (ownerIsCallee ? str(r.callee_name) : str(r.caller_name));
     out.push({
       zoomCallId: id,
       direction,
@@ -90,6 +101,7 @@ export function parseZoomCallEvent(body: Rec): ParsedCall[] {
       startedAt: new Date(start),
       durationSec: Number(r.duration ?? 0) || 0,
       result: str(r.call_result) ?? str(r.result),
+      answered: isAnswered(Number(r.duration ?? 0) || 0, str(r.call_result) ?? str(r.result)),
     });
   }
   return out;

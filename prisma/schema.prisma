@@ -104,3 +104,14 @@ model Booking {
 
   @@index([agentId, createdAt])
 }
+
+/// Raw webhook payloads, kept for troubleshooting (see /debug).
+model WebhookEvent {
+  id        String   @id @default(cuid())
+  source    String   // zoom | launch27
+  event     String?
+  body      Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

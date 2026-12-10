@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { parseLaunch27Event } from "@/lib/launch27";
-import { ingestLaunch27Event } from "@/lib/ingest";
+import { ingestLaunch27Event, logWebhookEvent } from "@/lib/ingest";
 
 function sameSecret(a: string | null, b: string) {
   if (!a) return false;
@@ -15,7 +15,9 @@ export async function POST(req: Request) {
   if (!sameSecret(req.headers.get("x-webhook-secret"), secret)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const parsed = parseLaunch27Event(await req.json().catch(() => null));
+  const body = await req.json().catch(() => null);
+  await logWebhookEvent("launch27", body?.event ?? null, body ?? {});
+  const parsed = parseLaunch27Event(body);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   await ingestLaunch27Event(parsed.event);
   return NextResponse.json({ ok: true });

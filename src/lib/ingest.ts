@@ -47,19 +47,28 @@ async function findZoomAgent(call: ParsedCall) {
   }
   if (!call.agentName) return null;
   const byName = await prisma.agent.findFirst({
-    where: { name: { equals: call.agentName, mode: "insensitive" }, zoomExtId: null },
+    where: { name: { equals: call.agentName, mode: "insensitive" } },
   });
-  if (byName && call.agentExtId) {
+  if (byName && call.agentExtId && byName.zoomExtId !== call.agentExtId) {
     return prisma.agent.update({ where: { id: byName.id }, data: { zoomExtId: call.agentExtId } });
   }
   return byName;
 }
 
+export async function logWebhookEvent(source: string, event: string | null, body: unknown) {
+  await prisma.webhookEvent.create({ data: { source, event, body: body as object } });
+}
+
 export async function ingestZoomCall(call: ParsedCall) {
   const agent = await findZoomAgent(call);
-  const lead = call.customerNumber
-    ? await upsertLead({ phone: call.customerNumber, email: null, agentId: agent?.id })
+  let lead = call.customerNumber
+    ? await upsertLead({ phone: call.customerNumber, email: null })
     : null;
+  // Only an answered (or outbound talked) leg assigns the lead to an agent.
+  // A NEW lead's agent can still be corrected by a later answered leg.
+  if (lead && agent && call.answered && (!lead.agentId || lead.status === "NEW")) {
+    lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
+  }
   return prisma.call.upsert({
     where: { zoomCallId: call.zoomCallId },
     update: {},
