@@ -29,6 +29,7 @@ async function addAgent(form: FormData) {
     }),
   );
   revalidatePath("/agents");
+  redirect("/agents");
 }
 
 async function saveAgent(form: FormData) {
@@ -43,6 +44,7 @@ async function saveAgent(form: FormData) {
     }),
   );
   revalidatePath("/agents");
+  redirect("/agents");
 }
 
 async function toggleAgent(form: FormData) {
@@ -51,6 +53,7 @@ async function toggleAgent(form: FormData) {
   const a = await prisma.agent.findUnique({ where: { id } });
   if (a) await prisma.agent.update({ where: { id }, data: { active: !a.active } });
   revalidatePath("/agents");
+  redirect("/agents");
 }
 
 /** Delete only agents with no calls, bookings or leads; others should be deactivated to keep history. */
@@ -68,6 +71,7 @@ async function deleteAgent(form: FormData) {
     await prisma.agent.delete({ where: { id } });
   }
   revalidatePath("/agents");
+  redirect("/agents");
 }
 
 const cell = { padding: "6px 8px", borderBottom: "1px solid #eee" };
@@ -79,7 +83,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     <>
       <h1>Agents</h1>
       {error === "duplicate" && (
-        <p style={{ color: "#b00020" }}>Not saved: another agent already uses that email or Launch27 name.</p>
+        <p style={{ color: "#b00020" }}>Not saved: another agent already uses that email or Launch27 name. Change it and press Save again.</p>
       )}
       <p style={{ maxWidth: 800 }}>
         Enter each agent&apos;s name exactly as it appears in Zoom Phone. Calls are matched by that name and the Zoom
