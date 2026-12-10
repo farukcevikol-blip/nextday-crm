@@ -76,7 +76,9 @@ export async function ingestZoomCall(call: ParsedCall) {
     : null;
   // Only an answered (or outbound talked) leg assigns the lead to an agent.
   // A NEW lead's agent can still be corrected by a later answered leg.
-  if (lead && agent && call.answered && (!lead.agentId || lead.status === "NEW")) {
+  // An outbound attempt (even unanswered) gives an unassigned lead to the agent who dialed.
+  const assigns = call.answered || (call.direction === "outbound" && !lead?.agentId);
+  if (lead && agent && assigns && (!lead.agentId || lead.status === "NEW")) {
     lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
   }
   const data = {
