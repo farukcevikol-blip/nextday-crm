@@ -14,7 +14,7 @@ Faz 1: Zoom Phone aramaları ve Launch27 teklif/rezervasyonları CRM'e akar; lea
 ## 1. Barındırma ve veritabanı
 1. PostgreSQL: Neon veya Supabase'te ücretsiz bir veritabanı açın, bağlantı adresini `DATABASE_URL` yapın.
 2. Uygulama: Vercel veya Render'a GitHub deposunu bağlayın, ortam değişkenlerini girin.
-3. Tabloları oluşturun: `npm run db:push`.
+3. Tablolar her yayında otomatik oluşturulur/güncellenir (`prisma migrate deploy`, build adımında).
 
 ## 2. Zoom Phone bağlantısı (admin hesabı ile)
 1. https://marketplace.zoom.us → Develop → Build App → **General App** (veya Webhook only).
@@ -48,7 +48,7 @@ Tetikleyiciler: Quote Created, New Booking, Booking Cancelled, Booking Completed
 ```
 npm install
 cp .env.example .env   # değerleri doldurun
-npm run db:push
+npm run db:migrate
 npm run dev
 npm test
 ```
