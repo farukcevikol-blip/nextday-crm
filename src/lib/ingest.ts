@@ -146,6 +146,14 @@ export async function ingestLaunch27Event(e: Launch27Event) {
     ? ((await prisma.agent.findUnique({ where: { launch27Name: e.created_by } })) ??
       (await findAgentByName(e.created_by)))
     : null;
+  // Only new customers belong in the CRM. A quote starts a new prospect; bookings,
+  // cancellations and completions only update leads we already track, so bookings of
+  // existing customers never create leads.
+  const known =
+    (e.customer_phone && (await prisma.lead.findUnique({ where: { phone: e.customer_phone } }))) ||
+    (e.customer_email && (await prisma.lead.findUnique({ where: { email: e.customer_email } }))) ||
+    null;
+  if (!known && e.event !== "quote_created") return null;
   const lead = await upsertLead({
     phone: e.customer_phone ?? null,
     email: e.customer_email ?? null,
@@ -153,6 +161,9 @@ export async function ingestLaunch27Event(e: Launch27Event) {
     source: e.source,
     agentId: agent?.id,
   });
+  if (known && e.source && known.source === "OTHER") {
+    await prisma.lead.update({ where: { id: lead.id }, data: { source: mapSource(e.source) } });
+  }
 
   switch (e.event) {
     case "quote_created":
