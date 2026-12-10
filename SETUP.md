@@ -22,7 +22,7 @@ Faz 1: Zoom Phone aramaları ve Launch27 teklif/rezervasyonları CRM'e akar; lea
    - Endpoint URL: `https://<sizin-adresiniz>/api/webhooks/zoom`
    - Olaylar: Phone → **Callee call history completed**, **Caller call history completed**
 3. **Secret Token**'ı `ZOOM_WEBHOOK_SECRET` olarak girin, sonra "Validate" deyin (uygulama doğrulamayı otomatik cevaplar).
-4. Temsilcilerin extension id'lerini `/agents` sayfasına girin. (Not: ilk gerçek olayda alan adlarını doğrulayacağız; parser Zoom dokümanındaki alan adlarına göre yazıldı.)
+4. Temsilcileri `/agents` sayfasına Zoom'daki adlarıyla girin; extension id ilk aramada otomatik kaydedilir. (Not: ilk gerçek olayda alan adlarını doğrulayacağız; parser Zoom dokümanındaki alan adlarına göre yazıldı.)
 
 ## 3. Launch27 bağlantısı (Zapier)
 Launch27'nin Zapier'da sadece tetikleyicileri var, eylemi yok; bilgi tek yönlü CRM'e akar.

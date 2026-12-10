@@ -42,6 +42,7 @@ export interface ParsedCall {
   zoomCallId: string;
   direction: "inbound" | "outbound";
   agentExtId: string | null;
+  agentName: string | null;
   fromNumber: string | null;
   toNumber: string | null;
   customerNumber: string | null;
@@ -76,10 +77,13 @@ export function parseZoomCallEvent(body: Rec): ParsedCall[] {
     const toNumber = normalizePhone(str(r.callee_did_number) ?? str(r.callee_number));
     const agentExtId =
       (direction === "inbound" ? str(r.callee_ext_id) : str(r.caller_ext_id)) ?? fallbackUserExt;
+    const agentName =
+      (direction === "inbound" ? str(r.callee_name) : str(r.caller_name)) ?? str(object.user_name);
     out.push({
       zoomCallId: id,
       direction,
       agentExtId,
+      agentName,
       fromNumber,
       toNumber,
       customerNumber: direction === "inbound" ? fromNumber : toNumber,

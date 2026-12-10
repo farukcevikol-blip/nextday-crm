@@ -36,10 +36,27 @@ async function upsertLead(input: {
   });
 }
 
+/**
+ * Find the agent for a Zoom call: by saved extension id, else by name as Zoom shows it
+ * (then remember the extension id so later calls match directly).
+ */
+async function findZoomAgent(call: ParsedCall) {
+  if (call.agentExtId) {
+    const byExt = await prisma.agent.findUnique({ where: { zoomExtId: call.agentExtId } });
+    if (byExt) return byExt;
+  }
+  if (!call.agentName) return null;
+  const byName = await prisma.agent.findFirst({
+    where: { name: { equals: call.agentName, mode: "insensitive" }, zoomExtId: null },
+  });
+  if (byName && call.agentExtId) {
+    return prisma.agent.update({ where: { id: byName.id }, data: { zoomExtId: call.agentExtId } });
+  }
+  return byName;
+}
+
 export async function ingestZoomCall(call: ParsedCall) {
-  const agent = call.agentExtId
-    ? await prisma.agent.findUnique({ where: { zoomExtId: call.agentExtId } })
-    : null;
+  const agent = await findZoomAgent(call);
   const lead = call.customerNumber
     ? await upsertLead({ phone: call.customerNumber, email: null, agentId: agent?.id })
     : null;
@@ -62,7 +79,8 @@ export async function ingestZoomCall(call: ParsedCall) {
 
 export async function ingestLaunch27Event(e: Launch27Event) {
   const agent = e.created_by
-    ? await prisma.agent.findUnique({ where: { launch27Name: e.created_by } })
+    ? ((await prisma.agent.findUnique({ where: { launch27Name: e.created_by } })) ??
+      (await prisma.agent.findFirst({ where: { name: { equals: e.created_by, mode: "insensitive" } } })))
     : null;
   const lead = await upsertLead({
     phone: e.customer_phone ?? null,

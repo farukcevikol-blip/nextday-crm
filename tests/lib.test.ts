@@ -47,6 +47,7 @@ describe("zoom", () => {
               duration: 43,
               caller_did_number: "+14085333518",
               callee_ext_id: "ext-jane",
+              callee_name: "Jane Doe",
               callee_did_number: "+13072047607",
               start_time: "2023-12-12T21:44:53Z",
               call_result: "answered",
@@ -59,6 +60,7 @@ describe("zoom", () => {
     expect(calls[0]).toMatchObject({
       zoomCallId: "7311827452278728193",
       agentExtId: "ext-jane",
+      agentName: "Jane Doe",
       customerNumber: "+14085333518",
       durationSec: 43,
       result: "answered",

@@ -29,7 +29,7 @@ export default async function AgentsPage() {
   return (
     <>
       <h1>Agents</h1>
-      <p>Each agent needs their Zoom Phone extension id (for calls) and their name exactly as Launch27 shows it (for bookings).</p>
+      <p>Enter each agent's name exactly as it appears in Zoom Phone. Calls are matched by that name and the Zoom extension id is saved automatically. Fill "Name in Launch27" only if Launch27 shows the name differently.</p>
       <table style={{ borderCollapse: "collapse" }}>
         <thead>
           <tr>{["Name", "Email", "Zoom extension id", "Launch27 name", "Active", ""].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
@@ -54,9 +54,9 @@ export default async function AgentsPage() {
       </table>
       <h2>Add agent</h2>
       <form action={addAgent} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <input name="name" placeholder="Name" required />
+        <input name="name" placeholder="Name (as in Zoom)" required />
         <input name="email" placeholder="Email" />
-        <input name="zoomExtId" placeholder="Zoom extension id" />
+        
         <input name="launch27Name" placeholder="Name in Launch27" />
         <button>Add</button>
       </form>
