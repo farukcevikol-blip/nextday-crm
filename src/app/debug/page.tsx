@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { reprocessZoomEvents } from "@/lib/ingest";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +25,23 @@ function rows(e: { event: string | null; body: unknown; createdAt: Date }) {
 }
 
 /** Last raw webhook payloads, for troubleshooting integrations. */
-export default async function DebugPage() {
+async function reprocess() {
+  "use server";
+  const r = await reprocessZoomEvents();
+  redirect(`/debug?done=${r.calls}-${r.recordings}`);
+}
+
+export default async function DebugPage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
+  const { done } = await searchParams;
   const events = await prisma.webhookEvent.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const zoom = events.filter((e) => e.source === "zoom").flatMap(rows);
   const cols = ["time", "event", "user", "owner", "dir", "caller", "callee", "dur", "result"] as const;
   return (
     <>
+      <form action={reprocess} style={{ marginBottom: 16 }}>
+        <button type="submit" style={{ padding: "8px 16px", fontSize: 16 }}>Reprocess Zoom events</button>
+        {done && <span style={{ marginLeft: 12, color: "green" }}>Done: {done.replace("-", " call legs, ")} recordings</span>}
+      </form>
       <h1>Zoom events (summary)</h1>
       <table style={{ borderCollapse: "collapse" }}>
         <thead>

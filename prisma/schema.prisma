@@ -76,6 +76,8 @@ model Lead {
 model Call {
   id          String   @id @default(cuid())
   zoomCallId  String   @unique
+  callId      String? // Zoom call_id shared by all legs of one call
+  answered    Boolean  @default(false)
   direction   String // inbound | outbound
   fromNumber  String?
   toNumber    String?
@@ -89,6 +91,7 @@ model Call {
   createdAt   DateTime @default(now())
 
   @@index([agentId, startedAt])
+  @@index([callId])
 }
 
 model Booking {

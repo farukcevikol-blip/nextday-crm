@@ -13,7 +13,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
 
   const [agents, calls, leads, bookings] = await Promise.all([
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.call.findMany({ where: { startedAt: { gte: since } } }),
+    // Missed queue rings are not counted as an agent's calls; outbound attempts are.
+    prisma.call.findMany({ where: { startedAt: { gte: since }, OR: [{ answered: true }, { direction: "outbound" }] } }),
     prisma.lead.findMany({ where: { createdAt: { gte: since } } }),
     prisma.booking.findMany({ where: { createdAt: { gte: since } } }),
   ]);

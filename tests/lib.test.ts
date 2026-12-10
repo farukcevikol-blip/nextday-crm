@@ -194,3 +194,32 @@ describe("zoom recordings", () => {
     });
   });
 });
+
+describe("zoom real-world shapes", () => {
+  it("treats result 'answered'/'connected' as answered even without duration, and computes talk time", async () => {
+    const { parseZoomCallEvent } = await import("@/lib/zoom");
+    const [a] = parseZoomCallEvent({
+      event: "phone.callee_call_history_completed",
+      payload: { object: { user_id: "u-cem", call_logs: [{ id: "l1", call_id: "c1", direction: "inbound", caller_did_number: "+15409722574", callee_name: "Cem", call_result: "answered", start_time: "2026-12-10T21:00:00Z", answer_time: "2026-12-10T21:00:10Z", end_time: "2026-12-10T21:14:00Z" }] } },
+    });
+    expect(a).toMatchObject({ answered: true, callId: "c1", durationSec: 830 });
+    const [m] = parseZoomCallEvent({
+      event: "phone.callee_call_history_completed",
+      payload: { object: { user_id: "u-z", call_logs: [{ id: "l2", call_id: "c1", direction: "inbound", call_result: "no_answer", start_time: "2026-12-10T21:00:00Z", end_time: "2026-12-10T21:00:30Z" }] } },
+    });
+    expect(m).toMatchObject({ answered: false, durationSec: 0 });
+    const [o] = parseZoomCallEvent({
+      event: "phone.caller_call_history_completed",
+      payload: { object: { user_id: "u-a", call_logs: [{ id: "l3", call_id: "c2", direction: "outbound", call_result: "canceled", start_time: "2026-12-10T21:00:00Z" }] } },
+    });
+    expect(o.answered).toBe(false);
+  });
+
+  it("marks call-queue recordings", async () => {
+    const { parseZoomRecordingEvent } = await import("@/lib/zoom");
+    const [r] = parseZoomRecordingEvent({
+      payload: { object: { recordings: [{ id: "r1", call_id: "c1", direction: "inbound", caller_number: "+15409722574", owner: { type: "callQueue", name: "NextDay New" }, date_time: "2026-12-10T21:00:00Z", duration: 832, download_url: "https://zoom.us/x" }] } },
+    });
+    expect(r).toMatchObject({ ownerType: "callQueue", zoomCallId: "c1" });
+  });
+});

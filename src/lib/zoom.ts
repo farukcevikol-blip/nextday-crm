@@ -40,6 +40,8 @@ export const ZOOM_CALL_EVENTS = new Set([
 
 export interface ParsedCall {
   zoomCallId: string;
+  /** Zoom call_id, shared by every leg (and the recording) of one phone call. */
+  callId: string | null;
   direction: "inbound" | "outbound";
   agentExtId: string | null;
   agentName: string | null;
@@ -54,8 +56,19 @@ export interface ParsedCall {
 
 /** A leg counts as handled by the agent only if they actually talked to the customer. */
 export function isAnswered(durationSec: number, result: string | null): boolean {
-  if (result && /miss|no answer|unanswer|voicemail|reject|busy|abandon|cancel/i.test(result)) return false;
+  if (result && /miss|no[ _]?answer|unanswer|voicemail|reject|busy|abandon|cancel|fail/i.test(result)) return false;
+  if (result && /answer|connect|accept|succeed/i.test(result)) return true;
   return durationSec > 0;
+}
+
+/** Seconds talked: Zoom's duration if sent, else end_time minus answer_time (or start_time if answered). */
+export function callDuration(r: Record<string, unknown>, answeredByResult: boolean): number {
+  const d = Number(r.duration);
+  if (Number.isFinite(d) && d > 0) return Math.round(d);
+  const end = Date.parse(String(r.end_time ?? r.call_end_time ?? ""));
+  const from = Date.parse(String(r.answer_time ?? r.answer_start_time ?? (answeredByResult ? r.start_time : "") ?? ""));
+  if (Number.isFinite(end) && Number.isFinite(from) && end > from) return Math.round((end - from) / 1000);
+  return 0;
 }
 
 type Rec = Record<string, unknown>;
@@ -90,8 +103,12 @@ export function parseZoomCallEvent(body: Rec): ParsedCall[] {
     const ev = String(body.event ?? "");
     const ownerIsCallee = ev.includes("callee") || (!ev.includes("caller") && direction === "inbound");
     const agentName = str(object.user_name) ?? (ownerIsCallee ? str(r.callee_name) : str(r.caller_name));
+    const result = str(r.call_result) ?? str(r.result);
+    const answered = isAnswered(callDuration(r, false), result);
+    const durationSec = answered ? callDuration(r, true) : 0;
     out.push({
       zoomCallId: id,
+      callId: str(r.call_id),
       direction,
       agentExtId,
       agentName,
@@ -99,9 +116,9 @@ export function parseZoomCallEvent(body: Rec): ParsedCall[] {
       toNumber,
       customerNumber: direction === "inbound" ? fromNumber : toNumber,
       startedAt: new Date(start),
-      durationSec: Number(r.duration ?? 0) || 0,
-      result: str(r.call_result) ?? str(r.result),
-      answered: isAnswered(Number(r.duration ?? 0) || 0, str(r.call_result) ?? str(r.result)),
+      durationSec,
+      result,
+      answered,
     });
   }
   return out;
@@ -115,6 +132,8 @@ export interface ParsedRecording {
   direction: "inbound" | "outbound";
   ownerId: string | null;
   ownerName: string | null;
+  /** "user" or "callQueue": a queue-owned recording gets its agent from the answered leg. */
+  ownerType: string | null;
   customerNumber: string | null;
   startedAt: Date;
   durationSec: number;
@@ -140,6 +159,7 @@ export function parseZoomRecordingEvent(body: Rec): ParsedRecording[] {
       zoomCallId: str(r.call_id),
       direction,
       ownerId: str(owner.id),
+      ownerType: str(owner.type),
       ownerName: str(owner.name) ?? (direction === "inbound" ? str(r.callee_name) : str(r.caller_name)),
       customerNumber: direction === "inbound" ? caller : callee,
       startedAt: new Date(start),
