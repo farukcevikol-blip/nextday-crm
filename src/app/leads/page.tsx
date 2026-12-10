@@ -11,7 +11,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const status = s && STATUSES.includes(s) ? s : undefined;
   const leads = await prisma.lead.findMany({
     where: status ? { status } : {},
-    include: { agent: true, _count: { select: { calls: true, recordings: true } } },
+    include: {
+      agent: true,
+      recordings: { orderBy: { startedAt: "desc" }, take: 1, select: { id: true } },
+      // Missed queue rings are not calls the customer had; count answered legs and outbound attempts.
+      _count: {
+        select: {
+          calls: { where: { OR: [{ answered: true }, { direction: "outbound" }] } },
+          recordings: true,
+        },
+      },
+    },
     orderBy: { createdAt: "desc" },
     take: 200,
   });
@@ -41,7 +51,16 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <td style={cell}>{l.agent?.name ?? "–"}</td>
               <td style={cell}>{l._count.calls}</td>
               <td style={cell}>
-                {l._count.recordings ? <a href={`/recordings?lead=${l.id}`}>🎧 {l._count.recordings}</a> : "–"}
+                {l.recordings[0] ? (
+                  <>
+                    <audio controls preload="none" src={`/api/recordings/${l.recordings[0].id}`} style={{ height: 32, width: 260, verticalAlign: "middle" }} />
+                    {l._count.recordings > 1 && (
+                      <a href={`/recordings?lead=${l.id}`} style={{ marginLeft: 8 }}>+{l._count.recordings - 1} more</a>
+                    )}
+                  </>
+                ) : (
+                  "–"
+                )}
               </td>
             </tr>
           ))}
