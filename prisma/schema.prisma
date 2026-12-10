@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum LeadSource {
+  GOOGLE
+  REFERRAL
+  YELP
+  ANGI
+  OTHER
+}
+
+enum LeadStatus {
+  NEW
+  QUOTED
+  FOLLOW_UP
+  BOOKED
+  LOST
+  NURTURE
+}
+
+enum BookingStatus {
+  ACTIVE
+  CANCELLED
+  COMPLETED
+}
+
+model Agent {
+  id            String    @id @default(cuid())
+  name          String
+  email         String?   @unique
+  // Zoom Phone extension id (callee_ext_id / caller_ext_id in call history)
+  zoomExtId     String?   @unique
+  // Name exactly as Launch27 shows it on the booking ("created by")
+  launch27Name  String?   @unique
+  active        Boolean   @default(true)
+  leads         Lead[]
+  calls         Call[]
+  bookings      Booking[]
+  createdAt     DateTime  @default(now())
+}
+
+model Lead {
+  id              String     @id @default(cuid())
+  name            String?
+  phone           String?    @unique // E.164, e.g. +17035550123
+  email           String?    @unique
+  source          LeadSource @default(OTHER)
+  status          LeadStatus @default(NEW)
+  lostReason      String?
+  serviceType     String?
+  quotedPrice     Decimal?   @db.Decimal(10, 2)
+  launch27QuoteId String?
+  smsConsent      Boolean    @default(false)
+  emailConsent    Boolean    @default(false)
+  agentId         String?
+  agent           Agent?     @relation(fields: [agentId], references: [id])
+  calls           Call[]
+  bookings        Booking[]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  bookedAt        DateTime?
+
+  @@index([status])
+  @@index([agentId])
+}
+
+model Call {
+  id          String   @id @default(cuid())
+  zoomCallId  String   @unique
+  direction   String   // inbound | outbound
+  fromNumber  String?
+  toNumber    String?
+  startedAt   DateTime
+  durationSec Int      @default(0)
+  result      String?  // answered, missed, voicemail...
+  agentId     String?
+  agent       Agent?   @relation(fields: [agentId], references: [id])
+  leadId      String?
+  lead        Lead?    @relation(fields: [leadId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([agentId, startedAt])
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  launch27Id  String        @unique
+  status      BookingStatus @default(ACTIVE)
+  amount      Decimal?      @db.Decimal(10, 2)
+  serviceDate DateTime?
+  leadId      String?
+  lead        Lead?         @relation(fields: [leadId], references: [id])
+  agentId     String?
+  agent       Agent?        @relation(fields: [agentId], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([agentId, createdAt])
+}

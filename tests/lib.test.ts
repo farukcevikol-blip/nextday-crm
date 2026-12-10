@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import { createHmac } from "node:crypto";
+import { normalizePhone, normalizeEmail } from "@/lib/phone";
+import { parseZoomCallEvent, verifyZoomSignature, zoomUrlValidation } from "@/lib/zoom";
+import { mapSource, parseLaunch27Event } from "@/lib/launch27";
+import { computeAgentKpis, conversionBySource } from "@/lib/kpi";
+
+describe("phone", () => {
+  it("normalizes US numbers", () => {
+    expect(normalizePhone("(703) 555-0123")).toBe("+17035550123");
+    expect(normalizePhone("1-703-555-0123")).toBe("+17035550123");
+    expect(normalizePhone("+1 703 555 0123")).toBe("+17035550123");
+    expect(normalizePhone("123")).toBeNull();
+    expect(normalizeEmail(" Jane@Example.COM ")).toBe("jane@example.com");
+  });
+});
+
+describe("zoom", () => {
+  const secret = "s3cret";
+  const body = '{"event":"x"}';
+  const ts = "1765400000";
+  const sig = "v0=" + createHmac("sha256", secret).update(`v0:${ts}:${body}`).digest("hex");
+
+  it("verifies signatures and rejects tampering/replays", () => {
+    const now = Number(ts) * 1000;
+    expect(verifyZoomSignature({ secret, rawBody: body, timestamp: ts, signature: sig, nowMs: now })).toBe(true);
+    expect(verifyZoomSignature({ secret, rawBody: body + " ", timestamp: ts, signature: sig, nowMs: now })).toBe(false);
+    expect(verifyZoomSignature({ secret, rawBody: body, timestamp: ts, signature: sig, nowMs: now + 600_000 })).toBe(false);
+    expect(verifyZoomSignature({ secret, rawBody: body, timestamp: null, signature: sig })).toBe(false);
+  });
+
+  it("answers url validation", () => {
+    const r = zoomUrlValidation(secret, "abc");
+    expect(r.encryptedToken).toBe(createHmac("sha256", secret).update("abc").digest("hex"));
+  });
+
+  it("parses an inbound call history record (Zoom docs example shape)", () => {
+    const calls = parseZoomCallEvent({
+      event: "phone.callee_call_history_completed",
+      payload: {
+        object: {
+          call_logs: [
+            {
+              id: "20231212-557b",
+              call_id: "7311827452278728193",
+              direction: "inbound",
+              duration: 43,
+              caller_did_number: "+14085333518",
+              callee_ext_id: "ext-jane",
+              callee_did_number: "+13072047607",
+              start_time: "2023-12-12T21:44:53Z",
+              call_result: "answered",
+            },
+          ],
+        },
+      },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      zoomCallId: "7311827452278728193",
+      agentExtId: "ext-jane",
+      customerNumber: "+14085333518",
+      durationSec: 43,
+      result: "answered",
+    });
+  });
+
+  it("uses the caller extension and callee number for outbound calls", () => {
+    const [c] = parseZoomCallEvent({
+      payload: { object: { call_id: "9", direction: "outbound", caller_ext_id: "ext-bob", callee_did_number: "7035550123", start_time: "2026-12-10T15:00:00Z" } },
+    });
+    expect(c.agentExtId).toBe("ext-bob");
+    expect(c.customerNumber).toBe("+17035550123");
+  });
+
+  it("skips records without id or start time", () => {
+    expect(parseZoomCallEvent({ payload: { object: { direction: "inbound" } } })).toEqual([]);
+  });
+});
+
+describe("launch27", () => {
+  it("parses and normalizes a booking event", () => {
+    const r = parseLaunch27Event({
+      event: "booking_created",
+      id: 123,
+      customer_phone: "(571) 555-0100",
+      customer_email: "A@B.com",
+      amount: "189.50",
+      created_by: " Maria ",
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.event).toMatchObject({ id: "123", customer_phone: "+15715550100", customer_email: "a@b.com", amount: 189.5, created_by: "Maria" });
+    }
+  });
+
+  it("rejects unknown events", () => {
+    expect(parseLaunch27Event({ event: "nope", id: "1" }).ok).toBe(false);
+  });
+
+  it("maps sources", () => {
+    expect(mapSource("Google Ads")).toBe("GOOGLE");
+    expect(mapSource("Angi's List")).toBe("ANGI");
+    expect(mapSource("Yelp")).toBe("YELP");
+    expect(mapSource("referral from neighbor")).toBe("REFERRAL");
+    expect(mapSource(null)).toBe("OTHER");
+  });
+});
+
+describe("kpi", () => {
+  const leads = [
+    { id: "l1", agentId: "a", source: "GOOGLE" },
+    { id: "l2", agentId: "a", source: "YELP" },
+    { id: "l3", agentId: "b", source: "GOOGLE" },
+    { id: "l4", agentId: null, source: "REFERRAL" },
+  ];
+  const calls = [
+    { agentId: "a", leadId: "l1", durationSec: 300 },
+    { agentId: "a", leadId: "l2", durationSec: 120 },
+    { agentId: "b", leadId: "l3", durationSec: 60 },
+    { agentId: "b", leadId: "l4", durationSec: 60 },
+  ];
+  const bookings = [
+    { agentId: "a", leadId: "l1", amount: 200, status: "ACTIVE" as const },
+    { agentId: "b", leadId: "l3", amount: 150, status: "CANCELLED" as const },
+    { agentId: "b", leadId: "l4", amount: 250, status: "COMPLETED" as const },
+  ];
+
+  it("computes per-agent numbers", () => {
+    const [a, b] = computeAgentKpis(["a", "b"], calls, leads, bookings);
+    expect(a).toMatchObject({ calls: 2, talkMinutes: 7, leadsHandled: 2, bookings: 1, conversionRate: 0.5, revenue: 200, avgTicket: 200, cancelRate: 0 });
+    expect(b).toMatchObject({ calls: 2, leadsHandled: 2, bookings: 1, conversionRate: 0.5, revenue: 250, cancelRate: 0.5 });
+  });
+
+  it("handles an agent with no activity", () => {
+    const [z] = computeAgentKpis(["z"], calls, leads, bookings);
+    expect(z).toMatchObject({ calls: 0, conversionRate: null, avgTicket: null, cancelRate: null });
+  });
+
+  it("computes conversion by source, ignoring cancelled bookings", () => {
+    const s = conversionBySource(leads, bookings);
+    expect(s.GOOGLE).toEqual({ leads: 2, booked: 1, rate: 0.5 });
+    expect(s.REFERRAL).toEqual({ leads: 1, booked: 1, rate: 1 });
+  });
+});

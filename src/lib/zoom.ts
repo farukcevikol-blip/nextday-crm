@@ -1,0 +1,92 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { normalizePhone } from "./phone";
+
+/**
+ * Zoom webhook signature: header x-zm-signature = "v0=" + HMAC_SHA256(secret, `v0:${timestamp}:${rawBody}`)
+ * with timestamp from header x-zm-request-timestamp.
+ */
+export function verifyZoomSignature(opts: {
+  secret: string;
+  rawBody: string;
+  timestamp: string | null;
+  signature: string | null;
+  nowMs?: number;
+}): boolean {
+  const { secret, rawBody, timestamp, signature } = opts;
+  if (!timestamp || !signature) return false;
+  const ageSec = Math.abs((opts.nowMs ?? Date.now()) / 1000 - Number(timestamp));
+  if (!Number.isFinite(ageSec) || ageSec > 300) return false; // replay guard: 5 minutes
+  const expected = "v0=" + createHmac("sha256", secret).update(`v0:${timestamp}:${rawBody}`).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Response for Zoom's endpoint.url_validation challenge. */
+export function zoomUrlValidation(secret: string, plainToken: string) {
+  return {
+    plainToken,
+    encryptedToken: createHmac("sha256", secret).update(plainToken).digest("hex"),
+  };
+}
+
+export const ZOOM_CALL_EVENTS = new Set([
+  "phone.caller_call_history_completed",
+  "phone.callee_call_history_completed",
+  // legacy names, still sent to older apps
+  "phone.caller_call_log_completed",
+  "phone.callee_call_log_completed",
+]);
+
+export interface ParsedCall {
+  zoomCallId: string;
+  direction: "inbound" | "outbound";
+  agentExtId: string | null;
+  fromNumber: string | null;
+  toNumber: string | null;
+  customerNumber: string | null;
+  startedAt: Date;
+  durationSec: number;
+  result: string | null;
+}
+
+type Rec = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
+
+/**
+ * Parse call records out of a Zoom call history / call log webhook.
+ * Field names follow Zoom's call history docs; the payload shape is read tolerantly
+ * (object.call_logs[], object.call_history[], or a single record on object).
+ * TODO: confirm against a real "Send test event" payload from the Zoom app.
+ */
+export function parseZoomCallEvent(body: Rec): ParsedCall[] {
+  const object = ((body.payload as Rec | undefined)?.object ?? {}) as Rec;
+  const list =
+    (Array.isArray(object.call_logs) && (object.call_logs as Rec[])) ||
+    (Array.isArray(object.call_history) && (object.call_history as Rec[])) ||
+    [object];
+  const fallbackUserExt = str(object.extension_id) ?? str(object.user_id);
+  const out: ParsedCall[] = [];
+  for (const r of list) {
+    const id = str(r.call_id) ?? str(r.id);
+    const start = str(r.start_time) ?? str(r.date_time);
+    if (!id || !start) continue;
+    const direction = r.direction === "outbound" ? "outbound" : "inbound";
+    const fromNumber = normalizePhone(str(r.caller_did_number) ?? str(r.caller_number));
+    const toNumber = normalizePhone(str(r.callee_did_number) ?? str(r.callee_number));
+    const agentExtId =
+      (direction === "inbound" ? str(r.callee_ext_id) : str(r.caller_ext_id)) ?? fallbackUserExt;
+    out.push({
+      zoomCallId: id,
+      direction,
+      agentExtId,
+      fromNumber,
+      toNumber,
+      customerNumber: direction === "inbound" ? fromNumber : toNumber,
+      startedAt: new Date(start),
+      durationSec: Number(r.duration ?? 0) || 0,
+      result: str(r.call_result) ?? str(r.result),
+    });
+  }
+  return out;
+}

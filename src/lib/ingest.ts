@@ -1,0 +1,116 @@
+import { prisma } from "./db";
+import type { ParsedCall } from "./zoom";
+import { mapSource, type Launch27Event } from "./launch27";
+
+/** Find a lead by phone, then email; create it if missing. */
+async function upsertLead(input: {
+  phone: string | null;
+  email: string | null;
+  name?: string | null;
+  source?: string | null;
+  agentId?: string | null;
+}) {
+  const existing =
+    (input.phone && (await prisma.lead.findUnique({ where: { phone: input.phone } }))) ||
+    (input.email && (await prisma.lead.findUnique({ where: { email: input.email } }))) ||
+    null;
+  if (existing) {
+    return prisma.lead.update({
+      where: { id: existing.id },
+      data: {
+        name: existing.name ?? input.name ?? undefined,
+        phone: existing.phone ?? input.phone ?? undefined,
+        email: existing.email ?? input.email ?? undefined,
+        agentId: existing.agentId ?? input.agentId ?? undefined,
+      },
+    });
+  }
+  return prisma.lead.create({
+    data: {
+      name: input.name ?? null,
+      phone: input.phone,
+      email: input.email,
+      source: input.source ? mapSource(input.source) : "OTHER",
+      agentId: input.agentId ?? null,
+    },
+  });
+}
+
+export async function ingestZoomCall(call: ParsedCall) {
+  const agent = call.agentExtId
+    ? await prisma.agent.findUnique({ where: { zoomExtId: call.agentExtId } })
+    : null;
+  const lead = call.customerNumber
+    ? await upsertLead({ phone: call.customerNumber, email: null, agentId: agent?.id })
+    : null;
+  return prisma.call.upsert({
+    where: { zoomCallId: call.zoomCallId },
+    update: {},
+    create: {
+      zoomCallId: call.zoomCallId,
+      direction: call.direction,
+      fromNumber: call.fromNumber,
+      toNumber: call.toNumber,
+      startedAt: call.startedAt,
+      durationSec: call.durationSec,
+      result: call.result,
+      agentId: agent?.id ?? null,
+      leadId: lead?.id ?? null,
+    },
+  });
+}
+
+export async function ingestLaunch27Event(e: Launch27Event) {
+  const agent = e.created_by
+    ? await prisma.agent.findUnique({ where: { launch27Name: e.created_by } })
+    : null;
+  const lead = await upsertLead({
+    phone: e.customer_phone ?? null,
+    email: e.customer_email ?? null,
+    name: e.customer_name,
+    source: e.source,
+    agentId: agent?.id,
+  });
+
+  switch (e.event) {
+    case "quote_created":
+      // A quote without a booking starts the follow-up stage.
+      if (lead.status === "NEW" || lead.status === "QUOTED") {
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: {
+            status: "FOLLOW_UP",
+            launch27QuoteId: e.id,
+            quotedPrice: e.amount ?? undefined,
+            serviceType: e.service ?? undefined,
+          },
+        });
+      }
+      return;
+    case "booking_created":
+      await prisma.booking.upsert({
+        where: { launch27Id: e.id },
+        update: {},
+        create: {
+          launch27Id: e.id,
+          amount: e.amount ?? null,
+          serviceDate: e.service_date ? new Date(e.service_date) : null,
+          leadId: lead.id,
+          agentId: agent?.id ?? null,
+        },
+      });
+      // Booking stops the follow-up sequence (Phase 2 reads lead.status).
+      await prisma.lead.update({
+        where: { id: lead.id },
+        data: { status: "BOOKED", bookedAt: lead.bookedAt ?? new Date() },
+      });
+      return;
+    case "booking_cancelled":
+    case "booking_completed":
+      await prisma.booking.updateMany({
+        where: { launch27Id: e.id },
+        data: { status: e.event === "booking_cancelled" ? "CANCELLED" : "COMPLETED" },
+      });
+      return;
+  }
+}
