@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { normalizeName } from "./phone";
 import type { ParsedCall, ParsedRecording } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
 
@@ -36,9 +37,16 @@ async function upsertLead(input: {
   });
 }
 
+/** Find an active-or-not agent whose name matches, ignoring case, accents and Turkish letters. */
+async function findAgentByName(name: string) {
+  const key = normalizeName(name);
+  const agents = await prisma.agent.findMany();
+  return agents.find((a) => normalizeName(a.name) === key) ?? null;
+}
+
 /**
- * Find the agent for a Zoom call: by saved extension id, else by name as Zoom shows it
- * (then remember the extension id so later calls match directly).
+ * Find the agent for a Zoom call: by saved Zoom user id, else by name as Zoom shows it
+ * (then remember the id so later calls match directly).
  */
 async function findZoomAgent(call: Pick<ParsedCall, "agentExtId" | "agentName">) {
   if (call.agentExtId) {
@@ -46,11 +54,13 @@ async function findZoomAgent(call: Pick<ParsedCall, "agentExtId" | "agentName">)
     if (byExt) return byExt;
   }
   if (!call.agentName) return null;
-  const byName = await prisma.agent.findFirst({
-    where: { name: { equals: call.agentName, mode: "insensitive" } },
-  });
+  const byName = await findAgentByName(call.agentName);
   if (byName && call.agentExtId && byName.zoomExtId !== call.agentExtId) {
-    return prisma.agent.update({ where: { id: byName.id }, data: { zoomExtId: call.agentExtId } });
+    try {
+      return await prisma.agent.update({ where: { id: byName.id }, data: { zoomExtId: call.agentExtId } });
+    } catch {
+      return byName; // id already saved on another agent; keep the name match
+    }
   }
   return byName;
 }
@@ -125,7 +135,7 @@ export async function ingestZoomRecording(r: ParsedRecording) {
 export async function ingestLaunch27Event(e: Launch27Event) {
   const agent = e.created_by
     ? ((await prisma.agent.findUnique({ where: { launch27Name: e.created_by } })) ??
-      (await prisma.agent.findFirst({ where: { name: { equals: e.created_by, mode: "insensitive" } } })))
+      (await findAgentByName(e.created_by)))
     : null;
   const lead = await upsertLead({
     phone: e.customer_phone ?? null,

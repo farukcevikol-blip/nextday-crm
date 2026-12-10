@@ -223,3 +223,12 @@ describe("zoom real-world shapes", () => {
     expect(r).toMatchObject({ ownerType: "callQueue", zoomCallId: "c1" });
   });
 });
+
+describe("names", () => {
+  it("matches Turkish and accented names", async () => {
+    const { normalizeName } = await import("@/lib/phone");
+    expect(normalizeName("Ahmet ÖZER")).toBe(normalizeName("Ahmet Ozer"));
+    expect(normalizeName("Erkam Kızılay")).toBe(normalizeName("Erkam kizilay"));
+    expect(normalizeName("  Cem ")).toBe("cem");
+  });
+});

@@ -12,3 +12,15 @@ export function normalizeEmail(input: string | null | undefined): string | null 
   const e = input?.trim().toLowerCase();
   return e && e.includes("@") ? e : null;
 }
+
+/** "Ahmet ÖZER" and "ahmet ozer", "Erkam Kızılay" and "Erkam kizilay" compare equal. */
+export function normalizeName(name: string): string {
+  return name
+    .replace(/ı/g, "i")
+    .replace(/İ/g, "I")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}

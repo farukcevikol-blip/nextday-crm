@@ -27,8 +27,14 @@ function rows(e: { event: string | null; body: unknown; createdAt: Date }) {
 /** Last raw webhook payloads, for troubleshooting integrations. */
 async function reprocess() {
   "use server";
-  const r = await reprocessZoomEvents();
-  redirect(`/debug?done=${r.calls}-${r.recordings}`);
+  let msg: string;
+  try {
+    const r = await reprocessZoomEvents();
+    msg = `Done: ${r.calls} call legs, ${r.recordings} recordings`;
+  } catch (e) {
+    msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
+  }
+  redirect(`/debug?done=${encodeURIComponent(msg)}`);
 }
 
 export default async function DebugPage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
@@ -40,7 +46,9 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
     <>
       <form action={reprocess} style={{ marginBottom: 16 }}>
         <button type="submit" style={{ padding: "8px 16px", fontSize: 16 }}>Reprocess Zoom events</button>
-        {done && <span style={{ marginLeft: 12, color: "green" }}>Done: {done.replace("-", " call legs, ")} recordings</span>}
+        {done && (
+          <span style={{ marginLeft: 12, color: done.startsWith("Error") ? "red" : "green", fontSize: 18 }}>{done}</span>
+        )}
       </form>
       <h1>Zoom events (summary)</h1>
       <table style={{ borderCollapse: "collapse" }}>
