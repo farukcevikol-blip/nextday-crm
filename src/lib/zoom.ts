@@ -106,3 +106,46 @@ export function parseZoomCallEvent(body: Rec): ParsedCall[] {
   }
   return out;
 }
+
+export const ZOOM_RECORDING_EVENTS = new Set(["phone.recording_completed"]);
+
+export interface ParsedRecording {
+  zoomRecordingId: string;
+  zoomCallId: string | null;
+  direction: "inbound" | "outbound";
+  ownerId: string | null;
+  ownerName: string | null;
+  customerNumber: string | null;
+  startedAt: Date;
+  durationSec: number;
+  downloadUrl: string;
+}
+
+/** Parse phone.recording_completed (payload.object.recordings[]). */
+export function parseZoomRecordingEvent(body: Rec): ParsedRecording[] {
+  const object = ((body.payload as Rec | undefined)?.object ?? {}) as Rec;
+  const list = Array.isArray(object.recordings) ? (object.recordings as Rec[]) : [object];
+  const out: ParsedRecording[] = [];
+  for (const r of list) {
+    const id = str(r.id);
+    const url = str(r.download_url);
+    const start = str(r.date_time) ?? str(r.start_time);
+    if (!id || !url || !start) continue;
+    const direction = r.direction === "outbound" ? "outbound" : "inbound";
+    const owner = (r.owner ?? {}) as Rec;
+    const caller = normalizePhone(str(r.caller_number));
+    const callee = normalizePhone(str(r.callee_number));
+    out.push({
+      zoomRecordingId: id,
+      zoomCallId: str(r.call_id),
+      direction,
+      ownerId: str(owner.id),
+      ownerName: str(owner.name) ?? (direction === "inbound" ? str(r.callee_name) : str(r.caller_name)),
+      customerNumber: direction === "inbound" ? caller : callee,
+      startedAt: new Date(start),
+      durationSec: Number(r.duration ?? 0) || 0,
+      downloadUrl: url,
+    });
+  }
+  return out;
+}

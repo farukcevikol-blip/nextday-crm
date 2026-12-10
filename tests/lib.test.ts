@@ -159,3 +159,38 @@ describe("kpi", () => {
     expect(s.REFERRAL).toEqual({ leads: 1, booked: 1, rate: 1 });
   });
 });
+
+describe("zoom recordings", () => {
+  it("parses phone.recording_completed", async () => {
+    const { parseZoomRecordingEvent } = await import("@/lib/zoom");
+    const recs = parseZoomRecordingEvent({
+      event: "phone.recording_completed",
+      payload: {
+        object: {
+          recordings: [
+            {
+              id: "rec-1",
+              call_id: "7311827452278728193",
+              caller_number: "+17033216161",
+              callee_number: "+15715550100",
+              direction: "inbound",
+              owner: { type: "user", id: "u-cem", name: "Cem" },
+              date_time: "2026-12-10T20:00:00Z",
+              duration: 95,
+              download_url: "https://zoom.us/v2/phone/recording/download/abc",
+            },
+            { id: "broken" },
+          ],
+        },
+      },
+    });
+    expect(recs).toHaveLength(1);
+    expect(recs[0]).toMatchObject({
+      zoomRecordingId: "rec-1",
+      ownerId: "u-cem",
+      ownerName: "Cem",
+      customerNumber: "+17033216161",
+      durationSec: 95,
+    });
+  });
+});

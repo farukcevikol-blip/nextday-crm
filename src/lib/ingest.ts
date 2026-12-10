@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import type { ParsedCall } from "./zoom";
+import type { ParsedCall, ParsedRecording } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
 
 /** Find a lead by phone, then email; create it if missing. */
@@ -40,7 +40,7 @@ async function upsertLead(input: {
  * Find the agent for a Zoom call: by saved extension id, else by name as Zoom shows it
  * (then remember the extension id so later calls match directly).
  */
-async function findZoomAgent(call: ParsedCall) {
+async function findZoomAgent(call: Pick<ParsedCall, "agentExtId" | "agentName">) {
   if (call.agentExtId) {
     const byExt = await prisma.agent.findUnique({ where: { zoomExtId: call.agentExtId } });
     if (byExt) return byExt;
@@ -80,6 +80,27 @@ export async function ingestZoomCall(call: ParsedCall) {
       startedAt: call.startedAt,
       durationSec: call.durationSec,
       result: call.result,
+      agentId: agent?.id ?? null,
+      leadId: lead?.id ?? null,
+    },
+  });
+}
+
+export async function ingestZoomRecording(r: ParsedRecording) {
+  const agent = await findZoomAgent({ agentExtId: r.ownerId, agentName: r.ownerName });
+  const lead = r.customerNumber ? await upsertLead({ phone: r.customerNumber, email: null }) : null;
+  return prisma.recording.upsert({
+    where: { zoomRecordingId: r.zoomRecordingId },
+    update: { downloadUrl: r.downloadUrl },
+    create: {
+      zoomRecordingId: r.zoomRecordingId,
+      zoomCallId: r.zoomCallId,
+      direction: r.direction,
+      customerNumber: r.customerNumber,
+      ownerName: r.ownerName,
+      startedAt: r.startedAt,
+      durationSec: r.durationSec,
+      downloadUrl: r.downloadUrl,
       agentId: agent?.id ?? null,
       leadId: lead?.id ?? null,
     },

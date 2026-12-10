@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL") // non-pooled, used by migrations
 }
@@ -32,39 +32,41 @@ enum BookingStatus {
 }
 
 model Agent {
-  id            String    @id @default(cuid())
-  name          String
-  email         String?   @unique
+  id           String      @id @default(cuid())
+  name         String
+  email        String?     @unique
   // Zoom Phone extension id (callee_ext_id / caller_ext_id in call history)
-  zoomExtId     String?   @unique
+  zoomExtId    String?     @unique
   // Name exactly as Launch27 shows it on the booking ("created by")
-  launch27Name  String?   @unique
-  active        Boolean   @default(true)
-  leads         Lead[]
-  calls         Call[]
-  bookings      Booking[]
-  createdAt     DateTime  @default(now())
+  launch27Name String?     @unique
+  active       Boolean     @default(true)
+  leads        Lead[]
+  calls        Call[]
+  bookings     Booking[]
+  recordings   Recording[]
+  createdAt    DateTime    @default(now())
 }
 
 model Lead {
-  id              String     @id @default(cuid())
+  id              String      @id @default(cuid())
   name            String?
-  phone           String?    @unique // E.164, e.g. +17035550123
-  email           String?    @unique
-  source          LeadSource @default(OTHER)
-  status          LeadStatus @default(NEW)
+  phone           String?     @unique // E.164, e.g. +17035550123
+  email           String?     @unique
+  source          LeadSource  @default(OTHER)
+  status          LeadStatus  @default(NEW)
   lostReason      String?
   serviceType     String?
-  quotedPrice     Decimal?   @db.Decimal(10, 2)
+  quotedPrice     Decimal?    @db.Decimal(10, 2)
   launch27QuoteId String?
-  smsConsent      Boolean    @default(false)
-  emailConsent    Boolean    @default(false)
+  smsConsent      Boolean     @default(false)
+  emailConsent    Boolean     @default(false)
   agentId         String?
-  agent           Agent?     @relation(fields: [agentId], references: [id])
+  agent           Agent?      @relation(fields: [agentId], references: [id])
   calls           Call[]
   bookings        Booking[]
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  recordings      Recording[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
   bookedAt        DateTime?
 
   @@index([status])
@@ -74,12 +76,12 @@ model Lead {
 model Call {
   id          String   @id @default(cuid())
   zoomCallId  String   @unique
-  direction   String   // inbound | outbound
+  direction   String // inbound | outbound
   fromNumber  String?
   toNumber    String?
   startedAt   DateTime
   durationSec Int      @default(0)
-  result      String?  // answered, missed, voicemail...
+  result      String? // answered, missed, voicemail...
   agentId     String?
   agent       Agent?   @relation(fields: [agentId], references: [id])
   leadId      String?
@@ -106,9 +108,29 @@ model Booking {
 }
 
 /// Raw webhook payloads, kept for troubleshooting (see /debug).
+model Recording {
+  id              String   @id @default(cuid())
+  zoomRecordingId String   @unique
+  zoomCallId      String? // Zoom call_id (shared by all legs of one call)
+  direction       String?
+  customerNumber  String?
+  ownerName       String?
+  startedAt       DateTime
+  durationSec     Int      @default(0)
+  downloadUrl     String
+  agentId         String?
+  agent           Agent?   @relation(fields: [agentId], references: [id])
+  leadId          String?
+  lead            Lead?    @relation(fields: [leadId], references: [id])
+  createdAt       DateTime @default(now())
+
+  @@index([leadId])
+  @@index([startedAt])
+}
+
 model WebhookEvent {
   id        String   @id @default(cuid())
-  source    String   // zoom | launch27
+  source    String // zoom | launch27
   event     String?
   body      Json
   createdAt DateTime @default(now())

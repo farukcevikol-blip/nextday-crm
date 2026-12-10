@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
-import { parseZoomCallEvent, verifyZoomSignature, zoomUrlValidation, ZOOM_CALL_EVENTS } from "@/lib/zoom";
-import { ingestZoomCall, logWebhookEvent } from "@/lib/ingest";
+import {
+  parseZoomCallEvent,
+  parseZoomRecordingEvent,
+  verifyZoomSignature,
+  zoomUrlValidation,
+  ZOOM_CALL_EVENTS,
+  ZOOM_RECORDING_EVENTS,
+} from "@/lib/zoom";
+import { ingestZoomCall, ingestZoomRecording, logWebhookEvent } from "@/lib/ingest";
 
 export async function POST(req: Request) {
   const secret = process.env.ZOOM_WEBHOOK_SECRET;
@@ -28,6 +35,11 @@ export async function POST(req: Request) {
   if (!ok) return NextResponse.json({ error: "bad signature" }, { status: 401 });
 
   await logWebhookEvent("zoom", body.event ?? null, body);
+  if (ZOOM_RECORDING_EVENTS.has(body.event)) {
+    const recs = parseZoomRecordingEvent(body);
+    for (const r of recs) await ingestZoomRecording(r);
+    return NextResponse.json({ recordings: recs.length });
+  }
   if (!ZOOM_CALL_EVENTS.has(body.event)) return NextResponse.json({ ignored: body.event });
 
   const calls = parseZoomCallEvent(body);

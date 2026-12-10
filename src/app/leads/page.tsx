@@ -11,7 +11,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const status = s && STATUSES.includes(s) ? s : undefined;
   const leads = await prisma.lead.findMany({
     where: status ? { status } : {},
-    include: { agent: true, _count: { select: { calls: true } } },
+    include: { agent: true, _count: { select: { calls: true, recordings: true } } },
     orderBy: { createdAt: "desc" },
     take: 200,
   });
@@ -26,7 +26,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </p>
       <table style={{ borderCollapse: "collapse" }}>
         <thead>
-          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Quote", "Agent", "Calls"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
+          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Quote", "Agent", "Calls", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {leads.map((l) => (
@@ -40,6 +40,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <td style={cell}>{l.quotedPrice ? `$${l.quotedPrice}` : "–"}</td>
               <td style={cell}>{l.agent?.name ?? "–"}</td>
               <td style={cell}>{l._count.calls}</td>
+              <td style={cell}>
+                {l._count.recordings ? <a href={`/recordings?lead=${l.id}`}>🎧 {l._count.recordings}</a> : "–"}
+              </td>
             </tr>
           ))}
         </tbody>
