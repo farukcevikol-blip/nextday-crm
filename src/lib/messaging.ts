@@ -71,7 +71,7 @@ export async function sendEmail(opts: { leadId?: string | null; quoteId?: string
 export const SMS_MAX_PER_24H = 3;
 
 /** Checks opt-out, consent, quiet hours and the 3-per-24h limit before sending. */
-export async function sendSms(opts: { leadId: string; quoteId?: string; to: string; body: string; now?: Date }) {
+export async function sendSms(opts: { leadId: string; quoteId?: string; to: string; body: string; now?: Date; manual?: boolean }) {
   const now = opts.now ?? new Date();
   const lead = await prisma.lead.findUnique({ where: { id: opts.leadId } });
   const recent = await prisma.message.count({
@@ -81,7 +81,8 @@ export async function sendSms(opts: { leadId: string; quoteId?: string; to: stri
   if (!lead || lead.smsOptOut) r = { status: "blocked", error: "Customer opted out (STOP)" };
   else if (!lead.smsConsent) r = { status: "blocked", error: "No SMS consent" };
   else if (!smsAllowedNow(now)) r = { status: "blocked", error: "Quiet hours: texts only 8am–8pm Eastern" };
-  else if (recent >= SMS_MAX_PER_24H) r = { status: "blocked", error: `Limit: max ${SMS_MAX_PER_24H} texts per 24h` };
+  // The 3-per-24h cap is for automatic texts; an agent replying in a conversation is not capped.
+  else if (!opts.manual && recent >= SMS_MAX_PER_24H) r = { status: "blocked", error: `Limit: max ${SMS_MAX_PER_24H} texts per 24h` };
   else {
     try {
       r = await twilioSms(opts.to, opts.body);

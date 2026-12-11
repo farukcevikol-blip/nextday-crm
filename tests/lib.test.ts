@@ -409,3 +409,14 @@ describe("rating email", () => {
     expect(m.html).toContain("Hi Jane");
   });
 });
+
+import { validTwilioSignature } from "../src/lib/twilioSignature";
+
+describe("twilio signature", () => {
+  it("matches Twilio's documented example", () => {
+    // Example from Twilio's security docs.
+    const params = { CallSid: "CA1234567890ABCDE", Caller: "+12349013030", Digits: "1234", From: "+12349013030", To: "+18005551212" };
+    expect(validTwilioSignature("12345", "https://mycompany.com/myapp.php?foo=1&bar=2", params, "0/KCTR6DLpKmkAf8muzZqo1nDgQ=")).toBe(true);
+    expect(validTwilioSignature("12345", "https://mycompany.com/myapp.php?foo=1&bar=2", params, "wrong")).toBe(false);
+  });
+});

@@ -225,6 +225,7 @@ model Message {
   quoteId    String?
   quote      Quote?   @relation(fields: [quoteId], references: [id])
   channel    String // email | sms
+  direction  String   @default("out") // out | in (customer replied)
   to         String
   subject    String?
   body       String

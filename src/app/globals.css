@@ -184,3 +184,15 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .star-pick label:hover, .star-pick label:hover ~ label, .star-pick label:has(input:checked), .star-pick label:has(input:checked) ~ label { color: #f5a623; }
 .star-pick.big label { font-size: 48px; }
 .status-select.RECURRING, .badge.RECURRING { background: #e0f2fe; color: #026aa2; }
+.text-link { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: #eef4ff; color: #3538cd !important; font-weight: 600; font-size: 13px; } .text-link:hover { background: #3538cd; color: #fff !important; text-decoration: none; }
+.chat { max-width: 760px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 360px); min-height: 200px; overflow-y: auto; background: #f9fafb; }
+.bubble-row { display: flex; flex-direction: column; }
+.bubble-row.out { align-items: flex-end; }
+.bubble-row.in { align-items: flex-start; }
+.bubble { max-width: 70%; padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.4; }
+.bubble.out { background: #00a758; color: #fff; border-bottom-right-radius: 4px; }
+.bubble.out.bad { background: #fee4e2; color: #912018; }
+.bubble.in { background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.bubble-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.chat-form { max-width: 760px; }
+.chat-form textarea { width: 100%; box-sizing: border-box; }

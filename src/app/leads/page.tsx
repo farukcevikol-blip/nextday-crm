@@ -34,6 +34,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       _count: {
         select: {
           calls: { where: { OR: [{ answered: true }, { direction: "outbound" }] } },
+          messages: { where: { channel: "sms", status: { in: ["sent", "received", "test"] } } },
           recordings: true,
         },
       },
@@ -55,7 +56,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </div>
       <table>
         <thead>
-          <tr>{["Created", "Name", "Contact", "Source", "Status", "Quote", "Agent", "Calls", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
+          <tr>{["Created", "Name", "Contact", "Source", "Status", "Quote", "Agent", "Calls", "Texts", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {leads.map((l) => (
@@ -71,6 +72,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
               <td style={cell}>{l.agent ? <a href={`/leads?agent=${l.agent.id}`} style={{ color: "inherit" }}>{l.agent.name}</a> : "–"}</td>
               <td style={cell}>{l._count.calls}</td>
+              <td style={{ whiteSpace: "nowrap" }}>
+                <a href={`/leads/${l.id}/texts`} className="text-link" title="Open text messages">💬 {l._count.messages || "Text"}</a>
+              </td>
               <td style={cell}>
                 {l.recordings[0] ? (
                   <>
