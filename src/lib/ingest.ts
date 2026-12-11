@@ -180,8 +180,22 @@ export async function ingestLaunch27Event(e: Launch27Event) {
         });
       }
       return;
-    case "booking_created":
-      await prisma.booking.upsert({
+    case "booking_created": {
+      // The agent may already have booked this customer in the CRM ("Convert to booking"):
+      // link that booking to Launch27 instead of counting the same booking twice.
+      const exists = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
+      const crmBooking = exists
+        ? null
+        : await prisma.booking.findFirst({
+            where: { leadId: lead.id, launch27Id: null, status: "ACTIVE", createdAt: { gte: new Date(Date.now() - 30 * 864e5) } },
+            orderBy: { createdAt: "desc" },
+          });
+      if (crmBooking) {
+        await prisma.booking.update({
+          where: { id: crmBooking.id },
+          data: { launch27Id: e.id, amount: e.amount ?? crmBooking.amount },
+        });
+      } else await prisma.booking.upsert({
         where: { launch27Id: e.id },
         update: {},
         create: {
@@ -200,6 +214,7 @@ export async function ingestLaunch27Event(e: Launch27Event) {
         data: { status: "BOOKED", bookedAt: lead.bookedAt ?? new Date() },
       });
       return;
+    }
     case "booking_cancelled":
     case "booking_completed":
       await prisma.booking.updateMany({

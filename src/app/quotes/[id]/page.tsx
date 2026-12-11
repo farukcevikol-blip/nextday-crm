@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { cancelBooking } from "@/lib/bookings";
+import { dateToDay, label, minutesLabel } from "@/lib/calendar";
 import { addAttachments, deleteAttachment, resendQuote } from "@/lib/quotes";
 import { FilePicker } from "@/components/FilePicker";
 import { attachmentUrl, formatSize, isImage } from "@/lib/attachments";
@@ -19,6 +21,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     include: {
       lead: true,
       agent: true,
+      booking: { include: { team: true } },
       messages: { orderBy: { createdAt: "desc" } },
       attachments: { select: { id: true, filename: true, mimeType: true, size: true }, orderBy: { createdAt: "asc" } },
     },
@@ -45,6 +48,23 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             ? `👀 opened ${q.viewedAt.toLocaleString("en-US", { timeZone: "America/New_York" })}`
             : "not opened yet"}
       </p>
+      {q.booking && q.booking.status !== "CANCELLED" && q.booking.serviceDate ? (
+        <div className="card" style={{ maxWidth: 640, background: "#e6f6ed", borderColor: "#a6e0bf", display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ flex: 1 }}>
+            <strong>📅 Booked:</strong> {label(dateToDay(q.booking.serviceDate), { weekday: "long", month: "long", day: "numeric" })}
+            {q.booking.startMin != null && `, ${minutesLabel(q.booking.startMin)}`}
+            {q.booking.durationMin != null && ` (${q.booking.durationMin / 60} h)`} · {q.booking.team?.name ?? "no team yet"}
+            {q.booking.address && <div style={{ fontSize: 13 }}>{q.booking.address}</div>}
+          </div>
+          <a href={`/scheduler?view=day&date=${dateToDay(q.booking.serviceDate)}`}>Open scheduler</a>
+          <form action={cancelBooking}>
+            <input type="hidden" name="id" value={q.booking.id} />
+            <button style={{ background: "#fff", color: "#b42318", border: "1px solid #fda29b" }}>Cancel booking</button>
+          </form>
+        </div>
+      ) : (
+        <p><a href={`/quotes/${q.id}/book`} className="convert-btn big">📅 Convert to booking</a></p>
+      )}
       {sp.error && <p style={{ color: "#b00020" }}>⚠️ {sp.error}</p>}
       <h3>Attachments</h3>
       {q.attachments.length === 0 ? <p>None yet.</p> : (

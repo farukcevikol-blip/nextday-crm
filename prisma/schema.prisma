@@ -105,10 +105,18 @@ model Call {
 
 model Booking {
   id          String        @id @default(cuid())
-  launch27Id  String        @unique
+  launch27Id  String?       @unique // null = booked in the CRM (Convert to booking), not yet seen from Launch27
   status      BookingStatus @default(ACTIVE)
   amount      Decimal?      @db.Decimal(10, 2)
-  serviceDate DateTime?
+  serviceDate DateTime? // the day (UTC midnight of the Eastern date)
+  startMin    Int? // start time, minutes after midnight Eastern (e.g. 540 = 9:00 AM)
+  durationMin Int?
+  teamId      String?
+  team        Team?         @relation(fields: [teamId], references: [id])
+  quoteId     String?       @unique
+  quote       Quote?        @relation(fields: [quoteId], references: [id])
+  address     String?
+  notes       String?
   leadId      String?
   lead        Lead?         @relation(fields: [leadId], references: [id])
   agentId     String?
@@ -116,6 +124,7 @@ model Booking {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
+  @@index([serviceDate])
   @@index([agentId, createdAt])
 }
 
@@ -169,6 +178,7 @@ model Quote {
   acceptedAt  DateTime?
   messages    Message[]
   attachments QuoteAttachment[]
+  booking     Booking?
   createdAt   DateTime  @default(now())
 
   @@index([leadId])
@@ -202,6 +212,7 @@ model Team {
   active    Boolean      @default(true)
   sortOrder Int          @default(0)
   members   TeamMember[]
+  bookings  Booking[]
   createdAt DateTime     @default(now())
 }
 

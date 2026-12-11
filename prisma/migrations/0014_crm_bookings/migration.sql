@@ -1,0 +1,11 @@
+ALTER TABLE "Booking" ALTER COLUMN "launch27Id" DROP NOT NULL;
+ALTER TABLE "Booking" ADD COLUMN "startMin" INTEGER;
+ALTER TABLE "Booking" ADD COLUMN "durationMin" INTEGER;
+ALTER TABLE "Booking" ADD COLUMN "teamId" TEXT;
+ALTER TABLE "Booking" ADD COLUMN "quoteId" TEXT;
+ALTER TABLE "Booking" ADD COLUMN "address" TEXT;
+ALTER TABLE "Booking" ADD COLUMN "notes" TEXT;
+CREATE UNIQUE INDEX "Booking_quoteId_key" ON "Booking"("quoteId");
+CREATE INDEX "Booking_serviceDate_idx" ON "Booking"("serviceDate");
+ALTER TABLE "Booking" ADD CONSTRAINT "Booking_teamId_fkey" FOREIGN KEY ("teamId") REFERENCES "Team"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Booking" ADD CONSTRAINT "Booking_quoteId_fkey" FOREIGN KEY ("quoteId") REFERENCES "Quote"("id") ON DELETE SET NULL ON UPDATE CASCADE;
