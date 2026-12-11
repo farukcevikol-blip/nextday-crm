@@ -10,6 +10,7 @@ export type CallRow = {
   toNumber: string | null;
   startedAt: Date;
   leadId: string | null;
+  agentId?: string | null;
 };
 
 export type MissedCall = {
@@ -20,6 +21,8 @@ export type MissedCall = {
   leadId: string | null;
   /** First later contact with the same number: an outbound call or an answered inbound call. */
   calledBackAt: Date | null;
+  /** Agent who made that call back, when Zoom told us. */
+  calledBackBy: string | null;
 };
 
 /**
@@ -36,7 +39,7 @@ export function missedCalls(calls: CallRow[]): MissedCall[] {
   // Contacts that count as handling the caller later.
   const contacts = calls
     .filter((c) => c.direction === "outbound" || c.answered)
-    .map((c) => ({ phone: normalizePhone(c.direction === "outbound" ? c.toNumber : c.fromNumber), at: c.startedAt }))
+    .map((c) => ({ phone: normalizePhone(c.direction === "outbound" ? c.toNumber : c.fromNumber), at: c.startedAt, agentId: c.agentId ?? null }))
     .filter((c) => c.phone)
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 
@@ -54,6 +57,7 @@ export function missedCalls(calls: CallRow[]): MissedCall[] {
       fromNumber,
       leadId: legs.find((l) => l.leadId)?.leadId ?? null,
       calledBackAt: back?.at ?? null,
+      calledBackBy: back?.agentId ?? null,
     });
   }
   return out.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());

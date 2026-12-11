@@ -460,11 +460,12 @@ describe("missed calls", () => {
   it("marks a missed call as called back after a later outbound call to that number", () => {
     const calls = [
       row({ callId: "a" }),
-      row({ callId: "o", direction: "outbound", fromNumber: "+12026157744", toNumber: "(202) 555-0101", startedAt: new Date("2026-12-10T15:10:00Z") }),
+      row({ callId: "o", direction: "outbound", agentId: "ag1", fromNumber: "+12026157744", toNumber: "(202) 555-0101", startedAt: new Date("2026-12-10T15:10:00Z") }),
       row({ callId: "d", fromNumber: "+12025550199" }),
     ];
     const m = missedCalls(calls);
     expect(m.find((x) => x.key === "a")?.calledBackAt).not.toBeNull();
+    expect(m.find((x) => x.key === "a")?.calledBackBy).toBe("ag1");
     expect(missedByDay(m)).toEqual([{ day: "2026-12-10", missed: 2, callers: 2, notCalledBack: 1 }]);
   });
 });

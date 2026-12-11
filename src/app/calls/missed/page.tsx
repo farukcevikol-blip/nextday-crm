@@ -18,6 +18,8 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
   const missed = missedCalls(calls).filter((m) => (day ? m.day === day : m.startedAt >= since));
   const leadIds = [...new Set(missed.map((m) => m.leadId).filter((x): x is string => !!x))];
   const leads = new Map((await prisma.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, name: true } })).map((l) => [l.id, l.name]));
+  const agentIds = [...new Set(missed.map((m) => m.calledBackBy).filter((x): x is string => !!x))];
+  const agents = new Map((await prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
   const open = missed.filter((m) => !m.calledBackAt).length;
 
   return (
@@ -42,6 +44,7 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
               <th style={{ textAlign: "left" }}>Caller</th>
               <th style={{ textAlign: "left" }}>Lead</th>
               <th style={{ textAlign: "left" }}>Called back?</th>
+              <th style={{ textAlign: "left" }}>Called back by</th>
             </tr>
           </thead>
           <tbody>
@@ -51,6 +54,7 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
                 <td>{m.fromNumber ? <a href={`tel:${m.fromNumber}`}>{formatPhone(m.fromNumber)}</a> : "Unknown"}</td>
                 <td>{m.leadId ? <a href={`/leads/${m.leadId}/texts`}>{leads.get(m.leadId) || "Lead"}</a> : "–"}</td>
                 <td>{m.calledBackAt ? <span style={{ color: "#00a758" }}>✓ {time(m.calledBackAt)}</span> : <strong style={{ color: "#c62828" }}>Not yet</strong>}</td>
+                <td>{m.calledBackAt ? (m.calledBackBy ? agents.get(m.calledBackBy) ?? "–" : "Unknown") : "–"}</td>
               </tr>
             ))}
           </tbody>
