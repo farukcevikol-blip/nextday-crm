@@ -5,6 +5,7 @@ import { LEAD_STATUSES, isLeadStatus } from "@/lib/leadStatus";
 import { StatusSelect } from "@/components/StatusSelect";
 import { SourceSelect } from "@/components/SourceSelect";
 import { AgentFilter } from "@/components/AgentFilter";
+import { LeadField } from "@/components/LeadField";
 
 export const dynamic = "force-dynamic";
 
@@ -56,17 +57,15 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </div>
       <table>
         <thead>
-          <tr>{["Created", "Name", "Contact", "Source", "Status", "Quote", "Agent", "Calls", "Texts", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
+          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Quote", "Agent", "Calls", "Texts", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {leads.map((l) => (
             <tr key={l.id}>
               <td style={{ whiteSpace: "nowrap" }}>{l.createdAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}</td>
-              <td style={cell}><strong>{l.name ?? "–"}</strong></td>
-              <td>
-                {formatPhone(l.phone)}
-                {l.email && <div style={{ color: "var(--muted)", fontSize: 12 }}>{l.email}</div>}
-              </td>
+              <td style={cell}><LeadField key={`n${l.name}`} id={l.id} field="name" value={l.name} placeholder="Add name" bold /></td>
+              <td style={{ whiteSpace: "nowrap" }}>{formatPhone(l.phone)}</td>
+              <td style={cell}><LeadField key={`e${l.email}`} id={l.id} field="email" value={l.email} placeholder="Add email" /></td>
               <td style={cell}><SourceSelect key={l.source} id={l.id} source={l.source} /></td>
               <td style={cell}><StatusSelect key={l.status} id={l.id} status={l.status} /></td>
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
