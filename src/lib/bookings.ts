@@ -7,6 +7,7 @@ import { normalizeEmail, normalizePhone } from "@/lib/phone";
 import { bookingTotals } from "@/lib/bookingOptions";
 import { ensureCustomer } from "@/lib/customerLink";
 import { requestRating } from "@/lib/ratingRequest";
+import { isRecurring } from "@/lib/teamKpi";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 const dec = (f: FormData, k: string) => {
@@ -68,7 +69,7 @@ export async function createBooking(form: FormData) {
         phone: phoneFree ? phone : undefined,
         email: emailFree ? email : undefined,
         agentId: lead.agentId ?? agentId,
-        status: "BOOKED",
+        status: isRecurring(str(form, "frequency")) ? "RECURRING" : "BOOKED",
         bookedAt: lead.bookedAt ?? new Date(),
         smsConsent: form.get("smsReminders") === "on" || undefined,
       },

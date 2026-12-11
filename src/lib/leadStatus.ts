@@ -8,6 +8,7 @@ export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
   { value: "FOLLOW_UP_2", label: "2nd Follow up" },
   { value: "FOLLOW_UP_3", label: "3rd Follow up" },
   { value: "BOOKED", label: "Booked" },
+  { value: "RECURRING", label: "Recurring" },
   { value: "LOST", label: "Lost" },
 ];
 

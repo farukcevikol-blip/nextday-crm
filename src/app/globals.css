@@ -183,3 +183,4 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .star-pick label { font-size: 28px; color: #d0d5dd; cursor: pointer; line-height: 1; }
 .star-pick label:hover, .star-pick label:hover ~ label, .star-pick label:has(input:checked), .star-pick label:has(input:checked) ~ label { color: #f5a623; }
 .star-pick.big label { font-size: 48px; }
+.status-select.RECURRING, .badge.RECURRING { background: #e0f2fe; color: #026aa2; }

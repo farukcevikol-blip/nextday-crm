@@ -25,6 +25,7 @@ enum LeadStatus {
   FOLLOW_UP_2
   FOLLOW_UP_3
   BOOKED
+  RECURRING // booked as a recurring customer
   LOST
   NURTURE // legacy, not offered in the UI
 }

@@ -11,7 +11,7 @@ export async function setLeadStatus(form: FormData) {
   if (!lead || lead.status === status) return;
   await prisma.lead.update({
     where: { id },
-    data: { status, bookedAt: status === "BOOKED" ? (lead.bookedAt ?? new Date()) : undefined },
+    data: { status, bookedAt: status === "BOOKED" || status === "RECURRING" ? (lead.bookedAt ?? new Date()) : undefined },
   });
   revalidatePath("/leads");
   revalidatePath("/");
