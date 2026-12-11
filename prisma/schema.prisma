@@ -59,6 +59,7 @@ model Lead {
   email           String?     @unique
   source          LeadSource  @default(OTHER)
   status          LeadStatus  @default(NEW)
+  frequency       Frequency?
   lostReason      String?
   serviceType     String?
   quotedPrice     Decimal?    @db.Decimal(10, 2)
@@ -212,4 +213,11 @@ model TeamMember {
   createdAt DateTime @default(now())
 
   @@index([teamId])
+}
+
+enum Frequency {
+  ONE_TIME
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
 }

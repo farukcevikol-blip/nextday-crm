@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { isLeadSource, isLeadStatus } from "@/lib/leadStatus";
+import { isLeadSource, isFrequency, isLeadStatus } from "@/lib/leadStatus";
 
 export async function setLeadStatus(form: FormData) {
   const id = String(form.get("id") ?? "");
@@ -24,4 +24,12 @@ export async function setLeadSource(form: FormData) {
   await prisma.lead.update({ where: { id }, data: { source } });
   revalidatePath("/leads");
   revalidatePath("/");
+}
+
+export async function setLeadFrequency(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const value = String(form.get("frequency") ?? "");
+  if (!id) return;
+  await prisma.lead.update({ where: { id }, data: { frequency: isFrequency(value) ? value : null } });
+  revalidatePath("/leads");
 }

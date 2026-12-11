@@ -1,4 +1,4 @@
-import type { LeadSource, LeadStatus } from "@prisma/client";
+import type { Frequency, LeadSource, LeadStatus } from "@prisma/client";
 
 /** Statuses offered in the UI, in pipeline order. */
 export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
@@ -27,3 +27,13 @@ export const LEAD_SOURCES: { value: LeadSource; label: string }[] = [
 
 export const isLeadSource = (s: string): s is LeadSource => LEAD_SOURCES.some((x) => x.value === s) || s === "ANGI";
 export const sourceLabel = (s: LeadSource) => LEAD_SOURCES.find((x) => x.value === s)?.label ?? (s === "ANGI" ? "Angi" : s);
+
+/** Cleaning frequency (recurring) options. */
+export const FREQUENCIES: { value: Frequency; label: string }[] = [
+  { value: "ONE_TIME", label: "One time" },
+  { value: "WEEKLY", label: "Weekly" },
+  { value: "BIWEEKLY", label: "Every 2 weeks" },
+  { value: "MONTHLY", label: "Every 4 weeks" },
+];
+
+export const isFrequency = (s: string): s is Frequency => FREQUENCIES.some((x) => x.value === s);
