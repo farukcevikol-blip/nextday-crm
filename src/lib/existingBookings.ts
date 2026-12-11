@@ -21,6 +21,8 @@ export type ExistingBooking = {
   cancelled: boolean;
   /** Launch27 is_new_customer: the customer's first booking. */
   isNew: boolean;
+  key?: string | null;
+  rescheduled?: boolean;
 };
 
 /**
@@ -45,11 +47,20 @@ export async function launch27OnlyBookings(since: Date, until: Date): Promise<Ex
   };
   const created = new Map<string, ExistingBooking>();
   const cancelled = new Set<string>();
+  // When a customer's date is changed, Launch27 cancels the old booking and creates a new one at
+  // the same moment. A booking created within an hour of a cancellation for the same customer
+  // is a date change, not a new booking.
+  const cancelTimes: { key: string; at: number }[] = [];
+  const keyOf = (phone: string | null, email: string | null, name: string | null | undefined) => phone ?? email ?? (name ? normalizeName(name) : null);
   for (const w of events) {
     const p = parseLaunch27Event(normalizeLaunch27Body(w.body, w.event));
     if (!p.ok) continue;
     const e = p.event;
-    if (e.event === "booking_cancelled") cancelled.add(e.id);
+    if (e.event === "booking_cancelled") {
+      cancelled.add(e.id);
+      const k = keyOf(e.customer_phone, e.customer_email, e.customer_name);
+      if (k) cancelTimes.push({ key: k, at: w.createdAt.getTime() });
+    }
     // "System" = Launch27 creating the next visit of a recurring booking, not an agent's booking.
     else if (/^system$/i.test(e.created_by ?? "")) continue;
     else if (e.customer_phone && COMPANY_NUMBERS.has(e.customer_phone)) continue;
@@ -57,6 +68,7 @@ export async function launch27OnlyBookings(since: Date, until: Date): Promise<Ex
       created.set(e.id, {
         id: e.id, at: w.createdAt, customer: e.customer_name ?? null, phone: e.customer_phone, amount: e.amount ?? null,
         serviceDate: e.service_date ?? null, createdBy: e.created_by, agentId: agentFor(e.created_by), cancelled: false,
+        key: keyOf(e.customer_phone, e.customer_email, e.customer_name),
         isNew: String((w.body as Record<string, unknown> | null)?.is_new_customer ?? "").toLowerCase() === "true",
       });
     }
@@ -66,7 +78,12 @@ export async function launch27OnlyBookings(since: Date, until: Date): Promise<Ex
   const crm = new Set((await prisma.booking.findMany({ where: { launch27Id: { in: ids } }, select: { launch27Id: true } })).map((b) => b.launch27Id));
   return [...created.values()]
     .filter((b) => !crm.has(b.id))
-    .map((b) => ({ ...b, cancelled: cancelled.has(b.id) }))
+    .map((b) => ({
+      ...b,
+      cancelled: cancelled.has(b.id),
+      rescheduled: !!b.key && cancelTimes.some((c) => c.key === b.key && Math.abs(c.at - b.at.getTime()) <= 36e5),
+    }))
+    .filter((b) => !b.rescheduled)
     .sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 

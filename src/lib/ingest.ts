@@ -198,6 +198,21 @@ export async function ingestLaunch27Event(e: Launch27Event) {
       // The agent may already have booked this customer in the CRM ("Convert to booking"):
       // link that booking to Launch27 instead of counting the same booking twice.
       const exists = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
+      // Date change: Launch27 cancels the old booking and creates a new one. Move the old
+      // booking (keeps its original booked date, so it is not counted again) instead.
+      if (!exists) {
+        const moved = await prisma.booking.findFirst({
+          where: { leadId: lead.id, status: "CANCELLED", cancelledAt: { gte: new Date(Date.now() - 36e5) } },
+          orderBy: { cancelledAt: "desc" },
+        });
+        if (moved) {
+          await prisma.booking.update({
+            where: { id: moved.id },
+            data: { launch27Id: e.id, status: "ACTIVE", cancelledAt: null, amount: e.amount ?? moved.amount, serviceDate: e.service_date ? new Date(e.service_date) : moved.serviceDate },
+          });
+          return;
+        }
+      }
       const crmBooking = exists
         ? null
         : await prisma.booking.findFirst({
@@ -229,19 +244,36 @@ export async function ingestLaunch27Event(e: Launch27Event) {
       });
       return;
     }
-    case "booking_cancelled":
+    case "booking_cancelled": {
+      // Date change the other way round (new booking arrived first): fold the new booking
+      // into the old one so the customer is not counted as booking twice.
+      const old = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
+      const fresh = old
+        ? await prisma.booking.findFirst({
+            where: { leadId: old.leadId, id: { not: old.id }, status: "ACTIVE", launch27Id: { not: null }, quoteId: null, createdAt: { gte: new Date(Date.now() - 36e5) } },
+            orderBy: { createdAt: "desc" },
+          })
+        : null;
+      if (old && fresh && old.createdAt < fresh.createdAt) {
+        // Keep anything that points at the new booking (e.g. messages) on the old one.
+        await prisma.message.updateMany({ where: { bookingId: fresh.id }, data: { bookingId: old.id } });
+        await prisma.booking.delete({ where: { id: fresh.id } });
+        await prisma.booking.update({
+          where: { id: old.id },
+          data: { launch27Id: fresh.launch27Id, amount: fresh.amount ?? old.amount, serviceDate: fresh.serviceDate ?? old.serviceDate },
+        });
+        return;
+      }
+      await prisma.booking.updateMany({ where: { launch27Id: e.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+      return;
+    }
     case "booking_completed": {
       await prisma.booking.updateMany({
         where: { launch27Id: e.id },
-        data:
-          e.event === "booking_cancelled"
-            ? { status: "CANCELLED", cancelledAt: new Date() }
-            : { status: "COMPLETED", completedAt: new Date() },
+        data: { status: "COMPLETED", completedAt: new Date() },
       });
-      if (e.event === "booking_completed") {
-        const b = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
-        if (b) await requestRating(b.id); // "How was your cleaning?" email
-      }
+      const b = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
+      if (b) await requestRating(b.id); // "How was your cleaning?" email
       return;
     }
   }
