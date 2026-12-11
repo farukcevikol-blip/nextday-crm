@@ -503,3 +503,11 @@ describe("date range", () => {
     expect(parseRange({ days: "30" }).days).toBe(30);
   });
 });
+
+describe("quick ranges use New York days", () => {
+  it("Today starts at midnight Eastern, not 24h ago", () => {
+    const now = new Date("2026-12-11T13:56:00Z"); // 8:56 AM ET
+    expect(parseRange({ days: "1" }, now).since.toISOString()).toBe("2026-12-11T05:00:00.000Z");
+    expect(parseRange({ days: "7" }, now).since.toISOString()).toBe("2026-12-05T05:00:00.000Z");
+  });
+});

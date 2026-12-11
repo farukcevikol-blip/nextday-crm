@@ -18,5 +18,7 @@ export function parseRange(sp: { days?: string; from?: string; to?: string }, no
     return { since: easternMidnight(from), until: easternMidnight(addDays(to, 1)), days: null, from, to, qs: `from=${from}&to=${to}` };
   }
   const days = Math.min(Math.max(Number(sp.days ?? 7) || 7, 1), 365);
-  return { since: new Date(now.getTime() - days * 864e5), until: now, days, from: null, to: null, qs: `days=${days}` };
+  // Calendar days in New York time: "Today" starts at midnight Eastern, "Last 7 days" = today + the 6 days before.
+  const start = addDays(todayEastern(now), -(days - 1));
+  return { since: easternMidnight(start), until: now, days, from: null, to: null, qs: `days=${days}` };
 }
