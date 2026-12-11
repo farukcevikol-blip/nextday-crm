@@ -12,6 +12,8 @@ export type QuoteView = {
   agentName: string | null;
   /** Customer link to view and accept the quote. */
   link?: string | null;
+  /** Files/pictures attached to the quote (public links). */
+  attachments?: { name: string; url: string }[];
 };
 
 export const APP_URL = (process.env.APP_URL ?? "https://nextday-crm.vercel.app").replace(/\/$/, "");
@@ -78,6 +80,7 @@ export function quoteEmail(q: QuoteView): { subject: string; html: string; text:
     .map(([k, v]) => `<tr><td style="padding:6px 16px 6px 0;color:#666">${k}</td><td style="padding:6px 0"><strong>${esc(v)}</strong></td></tr>`)
     .join("")}</table>
 ${q.notes ? `<p>${esc(q.notes).replace(/\n/g, "<br>")}</p>` : ""}
+${q.attachments?.length ? `<p><strong>Attachments:</strong><br>${q.attachments.map((a) => `<a href="${esc(a.url)}">${esc(a.name)}</a>`).join("<br>")}</p>` : ""}
 ${cta}
 <p>To book or ask a question, just reply to this email or call us at ${esc(COMPANY.phone)}.</p>
 <p>${q.agentName ? `${esc(q.agentName)}<br>` : ""}${COMPANY.name}</p>
@@ -88,6 +91,7 @@ ${cta}
     `Thank you for contacting ${COMPANY.name}! Here is your cleaning quote:`,
     ...rows.map(([k, v]) => `${k}: ${v}`),
     ...(q.notes ? ["", q.notes] : []),
+    ...(q.attachments?.length ? ["", "Attachments:", ...q.attachments.map((a) => `${a.name}: ${a.url}`)] : []),
     "",
     ctaUrl ? `${q.link ? "View & approve your quote" : "Book now"}: ${ctaUrl}` : null,
     `To book or ask a question, reply to this email or call ${COMPANY.phone}.`,

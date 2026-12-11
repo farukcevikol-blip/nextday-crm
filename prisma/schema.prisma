@@ -168,6 +168,7 @@ model Quote {
   viewedAt    DateTime?
   acceptedAt  DateTime?
   messages    Message[]
+  attachments QuoteAttachment[]
   createdAt   DateTime  @default(now())
 
   @@index([leadId])
@@ -220,4 +221,18 @@ enum Frequency {
   WEEKLY
   BIWEEKLY
   MONTHLY
+}
+
+/// A file or picture attached to a quote (stored in the database; max ~4 MB per upload).
+model QuoteAttachment {
+  id        String   @id @default(cuid())
+  quoteId   String
+  quote     Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  filename  String
+  mimeType  String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([quoteId])
 }

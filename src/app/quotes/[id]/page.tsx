@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { resendQuote } from "@/lib/quotes";
+import { addAttachments, deleteAttachment, resendQuote } from "@/lib/quotes";
+import { FilePicker } from "@/components/FilePicker";
+import { attachmentUrl, formatSize, isImage } from "@/lib/attachments";
 import { toView } from "@/lib/quoteView";
 import { quoteEmail, quoteSms, formatDate } from "@/lib/quoteTemplates";
 
@@ -9,11 +11,17 @@ export const dynamic = "force-dynamic";
 const cell = { verticalAlign: "top" as const };
 const COLORS: Record<string, string> = { sent: "#0a7d32", test: "#8a6d00", blocked: "#b00020", failed: "#b00020" };
 
-export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function QuotePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const { id } = await params;
+  const sp = await searchParams;
   const q = await prisma.quote.findUnique({
     where: { id },
-    include: { lead: true, agent: true, messages: { orderBy: { createdAt: "desc" } } },
+    include: {
+      lead: true,
+      agent: true,
+      messages: { orderBy: { createdAt: "desc" } },
+      attachments: { select: { id: true, filename: true, mimeType: true, size: true }, orderBy: { createdAt: "asc" } },
+    },
   });
   if (!q) notFound();
   const view = toView(q);
@@ -37,6 +45,38 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             ? `👀 opened ${q.viewedAt.toLocaleString("en-US", { timeZone: "America/New_York" })}`
             : "not opened yet"}
       </p>
+      {sp.error && <p style={{ color: "#b00020" }}>⚠️ {sp.error}</p>}
+      <h3>Attachments</h3>
+      {q.attachments.length === 0 ? <p>None yet.</p> : (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
+          {q.attachments.map((a) => {
+            const url = attachmentUrl("", q.token, a.id);
+            return (
+              <div key={a.id} className="card" style={{ width: 180, padding: 10, margin: 0 }}>
+                <a href={url} target="_blank">
+                  {isImage(a.mimeType)
+                    ? <img src={url} alt={a.filename} style={{ width: "100%", height: 110, objectFit: "cover", borderRadius: 6 }} />
+                    : <div style={{ height: 110, display: "grid", placeItems: "center", background: "#f2f4f7", borderRadius: 6, fontSize: 32 }}>📄</div>}
+                </a>
+                <div style={{ fontSize: 13, marginTop: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={a.filename}>{a.filename}</div>
+                <div style={{ fontSize: 12, color: "#667085", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  {formatSize(a.size)}
+                  <form action={deleteAttachment}>
+                    <input type="hidden" name="id" value={a.id} />
+                    <button className="link-danger" style={{ background: "none", border: 0, color: "#b42318", padding: 0, cursor: "pointer", fontSize: 12 }}>Remove</button>
+                  </form>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <form action={addAttachments} className="card" style={{ maxWidth: 640, display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <input type="hidden" name="id" value={q.id} />
+        <div style={{ flex: 1 }}><FilePicker /></div>
+        <button type="submit">Add files</button>
+      </form>
+      <p style={{ fontSize: 13, color: "#667085" }}>The customer sees these on their quote page. Send the quote again to include new files in the email.</p>
       <h3>Sent messages</h3>
       {q.messages.length === 0 ? <p>None yet.</p> : (
         <table>

@@ -1,7 +1,10 @@
 import type { Quote, Lead, Agent } from "@prisma/client";
-import { quoteLink, type QuoteView } from "@/lib/quoteTemplates";
+import { APP_URL, quoteLink, type QuoteView } from "@/lib/quoteTemplates";
+import { attachmentUrl } from "@/lib/attachments";
 
-export function toView(q: Quote & { lead: Lead; agent: Agent | null }): QuoteView {
+export function toView(
+  q: Quote & { lead: Lead; agent: Agent | null; attachments?: { id: string; filename: string }[] },
+): QuoteView {
   return {
     customerName: q.lead.name,
     service: q.service,
@@ -13,6 +16,7 @@ export function toView(q: Quote & { lead: Lead; agent: Agent | null }): QuoteVie
     notes: q.notes,
     agentName: q.agent?.name ?? null,
     link: quoteLink(q.token),
+    attachments: (q.attachments ?? []).map((a) => ({ name: a.filename, url: attachmentUrl(APP_URL, q.token, a.id) })),
   };
 }
 

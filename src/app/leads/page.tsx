@@ -5,16 +5,29 @@ import { LEAD_STATUSES, isLeadStatus } from "@/lib/leadStatus";
 import { StatusSelect } from "@/components/StatusSelect";
 import { SourceSelect } from "@/components/SourceSelect";
 import { FrequencySelect } from "@/components/FrequencySelect";
+import { AgentFilter } from "@/components/AgentFilter";
 
 export const dynamic = "force-dynamic";
 
 const cell = {};
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const s = (await searchParams).status as LeadStatus | undefined;
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; agent?: string }> }) {
+  const sp = await searchParams;
+  const s = sp.status as LeadStatus | undefined;
   const status: LeadStatus | undefined = s && isLeadStatus(s) ? s : undefined;
+  const agent = sp.agent ?? "";
+  const agents = await prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  const qs = (st?: string) => {
+    const p = new URLSearchParams();
+    if (st) p.set("status", st);
+    if (agent) p.set("agent", agent);
+    return p.size ? `/leads?${p}` : "/leads";
+  };
   const leads = await prisma.lead.findMany({
-    where: status ? { status } : {},
+    where: {
+      ...(status ? { status } : {}),
+      ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
+    },
     include: {
       agent: true,
       recordings: { orderBy: { startedAt: "desc" }, take: 1, select: { id: true } },
@@ -32,10 +45,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1>Leads</h1>
+      <div style={{ marginBottom: 12 }}>
+        <AgentFilter agents={agents} value={agent} />
+      </div>
       <div className="pills">
-        <a href="/leads" className={!status ? "active" : ""}>All</a>
+        <a href={qs()} className={!status ? "active" : ""}>All</a>
         {LEAD_STATUSES.map((x) => (
-          <a key={x.value} href={`/leads?status=${x.value}`} className={status === x.value ? "active" : ""}>{x.label}</a>
+          <a key={x.value} href={qs(x.value)} className={status === x.value ? "active" : ""}>{x.label}</a>
         ))}
       </div>
       <table>
@@ -55,7 +71,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <td style={cell}><FrequencySelect key={l.frequency ?? "none"} id={l.id} frequency={l.frequency} /></td>
               <td style={cell}><StatusSelect key={l.status} id={l.id} status={l.status} /></td>
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
-              <td style={cell}>{l.agent?.name ?? "–"}</td>
+              <td style={cell}>{l.agent ? <a href={`/leads?agent=${l.agent.id}`} style={{ color: "inherit" }}>{l.agent.name}</a> : "–"}</td>
               <td style={cell}>{l._count.calls}</td>
               <td style={cell}>
                 {l.recordings[0] ? (

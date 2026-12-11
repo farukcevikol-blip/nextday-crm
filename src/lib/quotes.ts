@@ -8,6 +8,33 @@ import { normalizeEmail, normalizePhone } from "@/lib/phone";
 import { quoteEmail, quoteSms } from "@/lib/quoteTemplates";
 import { toView } from "@/lib/quoteView";
 import { sendEmail, sendSms } from "@/lib/messaging";
+import { MAX_UPLOAD_BYTES, attachmentType, safeFilename } from "@/lib/attachments";
+
+/** Files picked in a form's "files" input (empty inputs send one empty File, skip it). */
+const pickedFiles = (f: FormData) => f.getAll("files").filter((x): x is File => x instanceof File && x.size > 0);
+
+/** Returns an error message if the picked files can't be accepted. */
+function checkFiles(files: File[]): string | null {
+  const bad = files.find((x) => !attachmentType(x.name));
+  if (bad) return `"${bad.name}" can't be attached. Use pictures, PDF, Word, Excel or text files.`;
+  const total = files.reduce((n, x) => n + x.size, 0);
+  if (total > MAX_UPLOAD_BYTES) return "Files are too big (max 4 MB together). Attach fewer or smaller files.";
+  return null;
+}
+
+async function saveFiles(quoteId: string, files: File[]) {
+  for (const file of files) {
+    await prisma.quoteAttachment.create({
+      data: {
+        quoteId,
+        filename: safeFilename(file.name),
+        mimeType: attachmentType(file.name)!,
+        size: file.size,
+        data: Buffer.from(await file.arrayBuffer()),
+      },
+    });
+  }
+}
 
 const SOURCES: LeadSource[] = ["GOOGLE", "REFERRAL", "EXISTING", "YELP", "OTHER"];
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
@@ -17,7 +44,7 @@ const int = (f: FormData, k: string) => {
 };
 
 async function deliver(quoteId: string, channels: { email: boolean; sms: boolean }) {
-  const q = await prisma.quote.findUniqueOrThrow({ where: { id: quoteId }, include: { lead: true, agent: true } });
+  const q = await prisma.quote.findUniqueOrThrow({ where: { id: quoteId }, include: { lead: true, agent: true, attachments: { select: { id: true, filename: true }, orderBy: { createdAt: "asc" } } } });
   const view = toView(q);
   if (channels.email && q.lead.email) {
     const m = quoteEmail(view);
@@ -44,6 +71,9 @@ export async function createQuote(form: FormData) {
   if (!phone && !email) back("Enter a valid phone or email");
   if (!(price > 0)) back("Enter a price");
   if (wantSms && !smsConsent) back("Tick 'customer agreed to receive texts' to send a text");
+  const files = pickedFiles(form);
+  const fileError = checkFiles(files);
+  if (fileError) back(fileError);
 
   // Find the lead: chosen one, else by phone, else by email, else create.
   let lead =
@@ -89,6 +119,7 @@ export async function createQuote(form: FormData) {
       token: randomBytes(12).toString("base64url"),
     },
   });
+  await saveFiles(quote.id, files);
   await deliver(quote.id, { email: wantEmail, sms: wantSms });
   revalidatePath("/quotes");
   revalidatePath("/leads");
@@ -115,4 +146,23 @@ export async function acceptQuote(form: FormData) {
   if (!q.acceptedAt) await prisma.quote.update({ where: { id: q.id }, data: { acceptedAt: new Date() } });
   revalidatePath("/quotes");
   redirect(`/q/${token}?accepted=1`);
+}
+
+/** Staff: add files/pictures to an existing quote. */
+export async function addAttachments(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const files = pickedFiles(form);
+  const err = checkFiles(files);
+  if (err) redirect(`/quotes/${id}?error=${encodeURIComponent(err)}`);
+  await saveFiles(id, files);
+  revalidatePath(`/quotes/${id}`);
+  redirect(`/quotes/${id}`);
+}
+
+/** Staff: remove one attachment from a quote. */
+export async function deleteAttachment(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const a = await prisma.quoteAttachment.delete({ where: { id } });
+  revalidatePath(`/quotes/${a.quoteId}`);
+  redirect(`/quotes/${a.quoteId}`);
 }

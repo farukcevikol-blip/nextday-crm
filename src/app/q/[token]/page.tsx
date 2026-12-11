@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { acceptQuote } from "@/lib/quotes";
 import { COMPANY, formatDate } from "@/lib/quoteTemplates";
+import { attachmentUrl, isImage } from "@/lib/attachments";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your quote · Next Day Cleaning", robots: { index: false } };
@@ -18,7 +19,7 @@ export default async function CustomerQuote({
 }) {
   const { token } = await params;
   const sp = await searchParams;
-  const q = await prisma.quote.findUnique({ where: { token }, include: { lead: true, agent: true } });
+  const q = await prisma.quote.findUnique({ where: { token }, include: { lead: true, agent: true, attachments: { select: { id: true, filename: true, mimeType: true }, orderBy: { createdAt: "asc" } } } });
   if (!q) notFound();
   if (!q.viewedAt) await prisma.quote.update({ where: { id: q.id }, data: { viewedAt: new Date() } });
 
@@ -51,6 +52,28 @@ export default async function CustomerQuote({
           </table>
           {q.notes && <p style={{ whiteSpace: "pre-wrap", marginTop: 16 }}>{q.notes}</p>}
         </div>
+        {q.attachments.length > 0 && (
+          <div style={card}>
+            <div style={{ fontWeight: 600, marginBottom: 12 }}>Attachments</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
+              {q.attachments.filter((a) => isImage(a.mimeType)).map((a) => (
+                <a key={a.id} href={attachmentUrl("", token, a.id)} target="_blank">
+                  <img src={attachmentUrl("", token, a.id)} alt={a.filename} style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8, display: "block" }} />
+                </a>
+              ))}
+            </div>
+            {q.attachments.filter((a) => !isImage(a.mimeType)).map((a) => (
+              <a
+                key={a.id}
+                href={attachmentUrl("", token, a.id)}
+                target="_blank"
+                style={{ display: "block", marginTop: 10, padding: 12, border: "1px solid #e4e7ec", borderRadius: 8, color: "#1d1d1f", textDecoration: "none" }}
+              >
+                📄 {a.filename}
+              </a>
+            ))}
+          </div>
+        )}
         <div style={card}>
           {approved ? (
             <p style={{ fontSize: 18, margin: 0 }}>

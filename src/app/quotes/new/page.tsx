@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { LEAD_SOURCES } from "@/lib/leadStatus";
 import { createQuote } from "@/lib/quotes";
+import { FilePicker } from "@/components/FilePicker";
 import { emailConfigured, smsConfigured } from "@/lib/messaging";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +63,7 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
         <label style={row}>Date (optional) <input style={input} name="serviceDate" type="date" /></label>
         <label style={row}>Price ($) <input style={input} name="price" required inputMode="decimal" placeholder="180" /></label>
         <label style={row}>Note to customer (optional) <textarea style={input} name="notes" rows={3} /></label>
+        <div style={row}>Attachments (optional) <FilePicker /></div>
         <h3>Send</h3>
         <label style={{ display: "block", marginBottom: 6 }}><input type="checkbox" name="sendEmail" defaultChecked /> Send by email</label>
         <label style={{ display: "block", marginBottom: 6 }}><input type="checkbox" name="sendSms" defaultChecked /> Send by text (SMS)</label>

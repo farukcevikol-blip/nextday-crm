@@ -314,3 +314,24 @@ describe("calendar", () => {
     expect(todayEastern(new Date("2026-12-11T02:00:00Z"))).toBe("2026-12-10");
   });
 });
+
+import { attachmentType, safeFilename } from "../src/lib/attachments";
+import { quoteEmail as quoteEmail2 } from "../src/lib/quoteTemplates";
+
+describe("quote attachments", () => {
+  it("allows pictures and documents by extension, blocks the rest", () => {
+    expect(attachmentType("Kitchen.JPG")).toBe("image/jpeg");
+    expect(attachmentType("checklist.pdf")).toBe("application/pdf");
+    expect(attachmentType("x.html")).toBeNull();
+    expect(attachmentType("x.svg")).toBeNull();
+    expect(attachmentType("noext")).toBeNull();
+  });
+  it("cleans file names", () => {
+    expect(safeFilename('a/b\\c:"d".pdf')).toBe("a_b_c_d_.pdf");
+  });
+  it("lists attachment links in the email", () => {
+    const m = quoteEmail2({ customerName: "Jane", service: "Deep Cleaning", frequency: "One-time", bedrooms: null, bathrooms: null, serviceDate: null, price: 200, notes: null, agentName: null, attachments: [{ name: "checklist.pdf", url: "https://x/q/t/files/1" }] });
+    expect(m.html).toContain('href="https://x/q/t/files/1"');
+    expect(m.text).toContain("checklist.pdf: https://x/q/t/files/1");
+  });
+});
