@@ -108,6 +108,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
                 <td>{String(b.customer_name ?? "")}</td>
                 <td><strong>{String(b.created_by ?? "–")}</strong></td>
                 <td>{b.amount != null ? `$${String(b.amount)}` : ""}</td>
+                <td><details><summary>raw</summary><pre className="raw-json" style={{ whiteSpace: "pre-wrap", fontSize: 11, maxWidth: 600 }}>{JSON.stringify(e.body, null, 1)}</pre></details></td>
               </tr>
             );
           })}
