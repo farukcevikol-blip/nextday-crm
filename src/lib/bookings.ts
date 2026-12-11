@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { dayToDate, isDate } from "@/lib/calendar";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
 import { bookingTotals } from "@/lib/bookingOptions";
+import { ensureCustomer } from "@/lib/customerLink";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 const dec = (f: FormData, k: string) => {
@@ -13,6 +14,11 @@ const dec = (f: FormData, k: string) => {
   const n = Number(v.replace(/[^0-9.-]/g, ""));
   return Number.isFinite(n) ? n : null;
 };
+
+async function customerLead(customerId: string) {
+  const c = await prisma.customer.findUnique({ where: { id: customerId } });
+  return c?.leadId ? prisma.lead.findUnique({ where: { id: c.leadId } }) : null;
+}
 
 /** Staff: New Booking page (also "Convert to booking" from a quote). Puts the job on the Scheduler. */
 export async function createBooking(form: FormData) {
@@ -35,29 +41,38 @@ export async function createBooking(form: FormData) {
   const quote = quoteId ? await prisma.quote.findUnique({ where: { id: quoteId }, include: { booking: true } }) : null;
   if (quote?.booking && quote.booking.status !== "CANCELLED") redirect(`/bookings/${quote.booking.id}`);
 
-  // Find the customer: the quote's lead, else by phone, else by email, else a new lead.
-  let lead =
-    (quote && (await prisma.lead.findUnique({ where: { id: quote.leadId } }))) ||
-    (str(form, "leadId") && (await prisma.lead.findUnique({ where: { id: str(form, "leadId")! } }))) ||
-    (phone && (await prisma.lead.findUnique({ where: { phone } }))) ||
-    (email && (await prisma.lead.findUnique({ where: { email } }))) ||
-    null;
-  const agentId = str(form, "agentId") ?? quote?.agentId ?? lead?.agentId ?? null;
-  if (!lead) lead = await prisma.lead.create({ data: { name, phone, email, agentId } });
-  const phoneFree = phone && !(await prisma.lead.findFirst({ where: { phone, NOT: { id: lead.id } } }));
-  const emailFree = email && !(await prisma.lead.findFirst({ where: { email, NOT: { id: lead.id } } }));
-  lead = await prisma.lead.update({
-    where: { id: lead.id },
-    data: {
-      name: name ?? undefined,
-      phone: phoneFree ? phone : undefined,
-      email: emailFree ? email : undefined,
-      agentId: lead.agentId ?? agentId,
-      status: "BOOKED",
-      bookedAt: lead.bookedAt ?? new Date(),
-      smsConsent: form.get("smsReminders") === "on" || undefined,
-    },
-  });
+  // An existing customer (added on the Customers page, no lead) books without becoming a "new lead",
+  // so existing customers never count in new-lead KPIs.
+  const directCustomer =
+    !quote && str(form, "customerId") ? await prisma.customer.findUnique({ where: { id: str(form, "customerId")! } }) : null;
+  let lead: Awaited<ReturnType<typeof prisma.lead.findUnique>> = null;
+  let agentId = str(form, "agentId");
+  if (!directCustomer || directCustomer.leadId) {
+    // Find the customer: the quote's lead, else by phone, else by email, else a new lead.
+    lead =
+      (quote && (await prisma.lead.findUnique({ where: { id: quote.leadId } }))) ||
+      (str(form, "leadId") && (await prisma.lead.findUnique({ where: { id: str(form, "leadId")! } }))) ||
+      (str(form, "customerId") && (await customerLead(str(form, "customerId")!))) ||
+      (phone && (await prisma.lead.findUnique({ where: { phone } }))) ||
+      (email && (await prisma.lead.findUnique({ where: { email } }))) ||
+      null;
+    agentId = agentId ?? quote?.agentId ?? lead?.agentId ?? null;
+    if (!lead) lead = await prisma.lead.create({ data: { name, phone, email, agentId } });
+    const phoneFree = phone && !(await prisma.lead.findFirst({ where: { phone, NOT: { id: lead.id } } }));
+    const emailFree = email && !(await prisma.lead.findFirst({ where: { email, NOT: { id: lead.id } } }));
+    lead = await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        name: name ?? undefined,
+        phone: phoneFree ? phone : undefined,
+        email: emailFree ? email : undefined,
+        agentId: lead.agentId ?? agentId,
+        status: "BOOKED",
+        bookedAt: lead.bookedAt ?? new Date(),
+        smsConsent: form.get("smsReminders") === "on" || undefined,
+      },
+    });
+  }
 
   const t = bookingTotals({
     service: servicePrice!,
@@ -67,7 +82,15 @@ export async function createBooking(form: FormData) {
     finalPrice: dec(form, "finalPrice"),
     tip: dec(form, "tip") ?? 0,
   });
+  const where = { address: str(form, "address"), city: str(form, "city"), state: str(form, "state"), zip: str(form, "zip") };
+  let customerId: string;
+  if (lead) customerId = await ensureCustomer(lead.id, where);
+  else {
+    customerId = directCustomer!.id;
+    await prisma.customer.update({ where: { id: customerId }, data: { ...where, name: name ?? undefined, phone: phone ?? undefined, email: email ?? undefined } });
+  }
   const data = {
+    customerId,
     status: "ACTIVE" as const,
     createdBy: "crm",
     serviceDate: dayToDate(date!),
@@ -95,7 +118,7 @@ export async function createBooking(form: FormData) {
     smsReminders: form.get("smsReminders") === "on",
     notes: str(form, "notes"),
     customerNotes: str(form, "customerNotes"),
-    leadId: lead.id,
+    leadId: lead?.id ?? null,
     agentId,
   };
   // A cancelled booking of the same quote is re-used (quoteId is unique).

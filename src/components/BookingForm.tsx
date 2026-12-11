@@ -7,6 +7,7 @@ import { minutesLabel } from "@/lib/calendar";
 export type BookingDefaults = {
   quoteId?: string;
   leadId?: string;
+  customerId?: string;
   email?: string;
   firstName?: string;
   lastName?: string;
@@ -17,6 +18,10 @@ export type BookingDefaults = {
   date: string;
   agentId?: string;
   notes?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
 };
 
 const money = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(2)}`;
@@ -87,6 +92,7 @@ export function BookingForm({
     <form action={createBooking} className="bk">
       {d.quoteId && <input type="hidden" name="quoteId" value={d.quoteId} />}
       {d.leadId && <input type="hidden" name="leadId" value={d.leadId} />}
+      {d.customerId && <input type="hidden" name="customerId" value={d.customerId} />}
       <input type="hidden" name="total" value={t.total} />
       <div className="bk-main">
         {error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ {error}</p>}
@@ -99,11 +105,11 @@ export function BookingForm({
         </Section>
 
         <Section title="Where">
-          <Row label="Address*"><input name="address" placeholder="Street address" required style={{ flex: 1 }} /></Row>
+          <Row label="Address*"><input name="address" placeholder="Street address" required style={{ flex: 1 }} defaultValue={d.address} /></Row>
           <Row label="">
-            <input name="city" placeholder="City*" required />
-            <select name="state" defaultValue="VA" style={{ width: 80 }}>{STATES.map((s) => <option key={s}>{s}</option>)}</select>
-            <input name="zip" placeholder="Zip*" required style={{ width: 100 }} inputMode="numeric" />
+            <input name="city" placeholder="City*" required defaultValue={d.city} />
+            <select name="state" defaultValue={d.state || "VA"} style={{ width: 80 }}>{STATES.map((s) => <option key={s}>{s}</option>)}</select>
+            <input name="zip" placeholder="Zip*" required defaultValue={d.zip} style={{ width: 100 }} inputMode="numeric" />
           </Row>
           <Row label="Phone*"><input name="phone" placeholder="Phone*" defaultValue={d.phone} required /></Row>
           <Row label="">
@@ -221,7 +227,7 @@ export function BookingForm({
           <div className="bk-total"><span>TOTAL</span><span>{money(t.total)}</span></div>
         </div>
         <button type="submit" className="bk-btn">Create Booking</button>
-        <a href={d.quoteId ? `/quotes/${d.quoteId}` : "/scheduler"} className="bk-btn back">Back</a>
+        <a href={d.quoteId ? `/quotes/${d.quoteId}` : d.customerId ? `/customers/${d.customerId}` : "/scheduler"} className="bk-btn back">Back</a>
       </aside>
     </form>
   );

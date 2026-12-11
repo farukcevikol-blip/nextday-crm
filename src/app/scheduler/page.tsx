@@ -20,7 +20,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
   const to = addDays(from, view === "week" ? 7 : 1);
   const rows = await prisma.booking.findMany({
     where: { serviceDate: { gte: dayToDate(from), lt: dayToDate(to) }, status: { not: "CANCELLED" } },
-    include: { lead: { select: { name: true, phone: true } }, quote: { select: { id: true, service: true } } },
+    include: { lead: { select: { name: true, phone: true } }, customer: { select: { name: true, phone: true } }, quote: { select: { id: true, service: true } } },
     orderBy: { startMin: "asc" },
   });
   const jobs: Job[] = rows.map((b) => ({
@@ -29,7 +29,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
     teamId: b.teamId ?? NO_TEAM,
     startMin: b.startMin ?? 6 * 60,
     durationMin: b.durationMin ?? 120,
-    title: b.lead?.name ?? b.lead?.phone ?? "Customer",
+    title: b.lead?.name ?? b.customer?.name ?? b.lead?.phone ?? b.customer?.phone ?? "Customer",
     service: b.package ?? b.serviceType ?? b.quote?.service ?? null,
     href: `/bookings/${b.id}`,
   }));

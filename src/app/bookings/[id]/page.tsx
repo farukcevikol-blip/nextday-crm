@@ -10,12 +10,13 @@ const money = (v: unknown) => (v == null ? "–" : `$${Number(v).toFixed(2)}`);
 
 export default async function BookingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const b = await prisma.booking.findUnique({ where: { id }, include: { lead: true, agent: true, team: true } });
+  const b = await prisma.booking.findUnique({ where: { id }, include: { lead: true, customer: true, agent: true, team: true } });
   if (!b) notFound();
+  const who = b.lead ?? b.customer;
   const requested = b.requestedTeamId ? await prisma.team.findUnique({ where: { id: b.requestedTeamId } }) : null;
   const day = b.serviceDate ? dateToDay(b.serviceDate) : null;
   const rows: [string, React.ReactNode][] = [
-    ["Customer", <>{b.lead?.name ?? "–"}<br />{b.lead?.phone ? formatPhone(b.lead.phone) : ""} {b.lead?.email ?? ""}</>],
+    ["Customer", <>{b.customerId ? <a href={`/customers/${b.customerId}`}>{who?.name ?? "–"}</a> : who?.name ?? "–"}<br />{who?.phone ? formatPhone(who.phone) : ""} {who?.email ?? ""}</>],
     ["Address", [b.address, b.city, [b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "–"],
     ["When", day ? `${label(day, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${b.startMin != null ? `, ${minutesLabel(b.startMin)}${b.durationMin ? ` – ${minutesLabel(b.startMin + b.durationMin)}` : ""}` : ""}` : "–"],
     ["Frequency", b.frequency ?? "–"],
@@ -31,7 +32,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <h1>
-        Booking · {b.lead?.name ?? "Customer"}{" "}
+        Booking · {who?.name ?? "Customer"}{" "}
         {b.status === "CANCELLED" && <span className="badge LOST">Cancelled</span>}
       </h1>
       <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>

@@ -6,22 +6,30 @@ import { formatPhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewBooking({ searchParams }: { searchParams: Promise<{ quote?: string; lead?: string; error?: string }> }) {
+export default async function NewBooking({ searchParams }: { searchParams: Promise<{ quote?: string; lead?: string; customer?: string; error?: string }> }) {
   const sp = await searchParams;
   const [quote, teams, agents] = await Promise.all([
     sp.quote ? prisma.quote.findUnique({ where: { id: sp.quote }, include: { lead: true } }) : null,
     prisma.team.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
-  const lead = quote?.lead ?? (sp.lead ? await prisma.lead.findUnique({ where: { id: sp.lead } }) : null);
-  const [firstName, ...rest] = (lead?.name ?? "").split(/\s+/);
+  const customer = sp.customer ? await prisma.customer.findUnique({ where: { id: sp.customer } }) : null;
+  const leadId = sp.lead ?? customer?.leadId;
+  const lead = quote?.lead ?? (leadId ? await prisma.lead.findUnique({ where: { id: leadId } }) : null);
+  const who = lead ?? customer;
+  const [firstName, ...rest] = (who?.name ?? "").split(/\s+/);
   const d: BookingDefaults = {
     quoteId: quote?.id,
     leadId: lead?.id,
-    email: lead?.email ?? undefined,
+    customerId: customer?.id,
+    email: who?.email ?? undefined,
     firstName: firstName || undefined,
     lastName: rest.join(" ") || undefined,
-    phone: lead?.phone ? formatPhone(lead.phone) : undefined,
+    phone: who?.phone ? formatPhone(who.phone) : undefined,
+    address: customer?.address ?? undefined,
+    city: customer?.city ?? undefined,
+    state: customer?.state ?? undefined,
+    zip: customer?.zip ?? undefined,
     frequency: frequencyFor(quote?.frequency),
     serviceType: typeForService(quote?.service ?? lead?.serviceType),
     servicePrice: quote ? Number(quote.price) : lead?.quotedPrice ? Number(lead.quotedPrice) : undefined,

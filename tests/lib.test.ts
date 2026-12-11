@@ -355,3 +355,20 @@ describe("booking form", () => {
     expect(frequencyFor("One-time")).toBe("One Time");
   });
 });
+
+import { parseCsv, rowsToCustomers, toCsv } from "../src/lib/customerCsv";
+
+describe("customers csv", () => {
+  it("parses quoted fields and maps Launch27-style headers", () => {
+    const rows = parseCsv('First Name,Last Name,Email,Phone,Address\r\nJane,Doe,JANE@X.COM,(703) 555-0101,"1 Main St, Apt 2"\r\n');
+    const [c] = rowsToCustomers(rows);
+    expect(c.name).toBe("Jane Doe");
+    expect(c.email).toBe("jane@x.com");
+    expect(c.phone).toBe("+17035550101");
+    expect(c.address).toBe("1 Main St, Apt 2");
+  });
+  it("round-trips through toCsv", () => {
+    const csv = toCsv(["a", "b"], [['x "y"', "1,2"]]);
+    expect(parseCsv(csv)).toEqual([["a", "b"], ['x "y"', "1,2"]]);
+  });
+});

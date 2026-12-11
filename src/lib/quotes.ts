@@ -8,6 +8,7 @@ import { normalizeEmail, normalizePhone } from "@/lib/phone";
 import { quoteEmail, quoteSms } from "@/lib/quoteTemplates";
 import { toView } from "@/lib/quoteView";
 import { sendEmail, sendSms } from "@/lib/messaging";
+import { ensureCustomer } from "@/lib/customerLink";
 import { MAX_UPLOAD_BYTES, attachmentType, safeFilename } from "@/lib/attachments";
 
 /** Files picked in a form's "files" input (empty inputs send one empty File, skip it). */
@@ -120,6 +121,7 @@ export async function createQuote(form: FormData) {
     },
   });
   await saveFiles(quote.id, files);
+  await ensureCustomer(lead.id);
   await deliver(quote.id, { email: wantEmail, sms: wantSms });
   revalidatePath("/quotes");
   revalidatePath("/leads");

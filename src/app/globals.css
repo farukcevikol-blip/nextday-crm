@@ -145,3 +145,5 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .bk-btn.danger { background: #fff; color: #b42318 !important; border: 1px solid #fda29b; }
 @media (max-width: 900px) { .bk { flex-direction: column; } .bk-side { width: 100%; position: static; } .bk-row { grid-template-columns: 1fr; } .bk-row > label { text-align: left; } }
 .bk-fields input[name=firstName], .bk-fields input[name=lastName], .bk-fields input[name=city] { width: 200px; }
+.import-box { position: relative; } .import-box summary { list-style: none; } .import-box summary::-webkit-details-marker { display: none; }
+.content table th { text-align: left; }
