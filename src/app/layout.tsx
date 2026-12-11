@@ -17,6 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <a href="/quotes/new" className="new-btn">＋ New Quote</a>
             <a href="/bookings/new" className="new-btn">＋ New Booking</a>
             <Suspense><Nav /></Suspense>
+            <form method="post" action="/api/logout" className="logout"><button type="submit" className="link-btn">Sign out</button></form>
           </aside>
           <main className="content">{children}</main>
         </div>

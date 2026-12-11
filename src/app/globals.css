@@ -196,3 +196,16 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .bubble-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
 .chat-form { max-width: 760px; }
 .chat-form textarea { width: 100%; box-sizing: border-box; }
+
+/* Login page */
+.shell:has(.login-wrap) .sidebar { display: none; }
+.login-wrap { min-height: 80vh; display: flex; align-items: center; justify-content: center; }
+.login-card { width: 340px; display: flex; flex-direction: column; gap: 12px; }
+.login-card h1 { margin: 0; font-size: 20px; }
+.login-card label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.login-card input { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.login-logo { height: 40px; align-self: flex-start; }
+.login-error { color: #c0392b; margin: 0; font-size: 13px; }
+.logout { margin-top: auto; padding: 12px 0 0; }
+.logout .link-btn { background: none; border: none; color: inherit; opacity: .7; padding: 4px 0; font-weight: 500; }
+.logout .link-btn:hover { background: none; opacity: 1; }
