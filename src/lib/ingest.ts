@@ -3,6 +3,7 @@ import { requestRating } from "./ratingRequest";
 import { normalizeName } from "./phone";
 import type { ParsedCall, ParsedRecording } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
+import { scrubPayload } from "./scrub";
 import { holdDirectCall, holdDirectRecording, reapplyMatchedDirectCalls } from "./directCalls";
 
 /** Find a lead by phone, then email; create it if missing. */
@@ -68,7 +69,7 @@ export async function findZoomAgent(call: Pick<ParsedCall, "agentExtId" | "agent
 }
 
 export async function logWebhookEvent(source: string, event: string | null, body: unknown) {
-  await prisma.webhookEvent.create({ data: { source, event, body: body as object } });
+  await prisma.webhookEvent.create({ data: { source, event, body: scrubPayload(body) as object } });
 }
 
 export async function ingestZoomCall(call: ParsedCall) {

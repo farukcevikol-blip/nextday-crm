@@ -4,6 +4,7 @@ import { dateToDay, label, minutesLabel } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
 import { parseRange } from "@/lib/dateRange";
 import { RangeForm } from "@/components/RangeForm";
+import { launch27OnlyBookings } from "@/lib/existingBookings";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +28,13 @@ export default async function AgentBookings({ params, searchParams }: { params: 
     orderBy: { bookedAt: "desc" },
     include: { agent: true },
   });
+  // New Launch27 customers booked without a CRM lead (Launch27 is_new_customer).
+  const l27New = (await launch27OnlyBookings(since, until)).filter((x) => x.isNew && (!agent || x.agentId === agent.id));
+  const agentNames = new Map((await prisma.agent.findMany({ select: { id: true, name: true } })).map((a) => [a.id, a.name]));
   const kept = rows.filter((b) => b.status !== "CANCELLED");
-  const revenue = kept.reduce((s, b) => s + Number(b.amount ?? 0), 0) + marked.reduce((s, l) => s + Number(l.quotedPrice ?? 0), 0);
-  const bookedCount = kept.length + marked.length;
+  const revenue = kept.reduce((s, b) => s + Number(b.amount ?? 0), 0) + marked.reduce((s, l) => s + Number(l.quotedPrice ?? 0), 0)
+    + l27New.filter((x) => !x.cancelled).reduce((s, x) => s + (x.amount ?? 0), 0);
+  const bookedCount = kept.length + marked.length + l27New.filter((x) => !x.cancelled).length;
   const title = agent ? agent.name : "All agents";
 
   return (
@@ -90,7 +95,20 @@ export default async function AgentBookings({ params, searchParams }: { params: 
               <td className="muted-s">Leads page status</td>
             </tr>
           ))}
-          {rows.length + marked.length === 0 && <tr><td colSpan={9}>No bookings in this period.</td></tr>}
+          {l27New.map((x) => (
+            <tr key={x.id}>
+              <td style={{ whiteSpace: "nowrap" }}>{x.at.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })}</td>
+              <td>{x.customer ?? "–"}{x.phone && <div className="muted-s">{formatPhone(x.phone)}</div>}</td>
+              <td>{x.serviceDate ?? "–"}</td>
+              <td>–</td>
+              <td>–</td>
+              {!agent && <td>{x.agentId ? agentNames.get(x.agentId) : x.createdBy ?? "–"}</td>}
+              <td style={{ fontWeight: 600 }}>{x.amount != null ? `$${x.amount.toFixed(2)}` : "–"}</td>
+              <td><span className={`badge ${x.cancelled ? "LOST" : "BOOKED"}`}>{x.cancelled ? "cancelled" : "active"}</span></td>
+              <td className="muted-s">Launch27 (new customer)</td>
+            </tr>
+          ))}
+          {rows.length + marked.length + l27New.length === 0 && <tr><td colSpan={9}>No bookings in this period.</td></tr>}
         </tbody>
       </table>
     </>

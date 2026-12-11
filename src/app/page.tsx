@@ -4,7 +4,7 @@ import { missedByDay, missedCalls } from "@/lib/missedCalls";
 import { label } from "@/lib/calendar";
 import { parseRange } from "@/lib/dateRange";
 import { RangeForm } from "@/components/RangeForm";
-import { existingCustomerBookings } from "@/lib/existingBookings";
+import { launch27OnlyBookings } from "@/lib/existingBookings";
 
 export const dynamic = "force-dynamic";
 
@@ -47,11 +47,17 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     where: { status: { in: ["BOOKED", "RECURRING"] }, bookedAt: when, bookings: { none: {} } },
     select: { id: true, agentId: true, quotedPrice: true },
   });
+  // Launch27 bookings with no lead in the CRM: Launch27 says whether the customer is new.
+  const l27Only = (await launch27OnlyBookings(since, until)).filter((x) => !x.cancelled);
+  const l27New = l27Only.filter((x) => x.isNew);
   const b = [
+    ...l27New.map((x) => ({ agentId: x.agentId, leadId: null, amount: x.amount, status: "ACTIVE" as const })),
     ...bookings.map((x) => ({ ...x, amount: x.amount === null ? null : Number(x.amount) })),
     ...marked.map((l) => ({ agentId: l.agentId, leadId: l.id, amount: l.quotedPrice === null ? null : Number(l.quotedPrice), status: "ACTIVE" as const })),
   ];
-  const kpis = computeAgentKpis(agents.map((a) => a.id), calls, leads, b)
+  // A new Launch27 customer with no CRM lead is still a prospect the agent converted.
+  const prospects = [...leads, ...l27New.map((x) => ({ id: `l27:${x.id}`, agentId: x.agentId, source: "OTHER" }))];
+  const kpis = computeAgentKpis(agents.map((a) => a.id), calls, prospects, b)
     .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
   const name = new Map(agents.map((a) => [a.id, a.name]));
   // Incoming = answered calls on the NextDay New line; outgoing = calls agents made to leads.
@@ -65,7 +71,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const inBy = countBy(incoming);
   const outBy = countBy(outgoing);
   const bySource = conversionBySource(leads, b);
-  const existing = (await existingCustomerBookings(since, until)).filter((x) => !x.cancelled);
+  const existing = l27Only.filter((x) => !x.isNew);
   const existingBy = new Map<string, number>();
   for (const x of existing) if (x.agentId) existingBy.set(x.agentId, (existingBy.get(x.agentId) ?? 0) + 1);
   const existingRevenue = existing.reduce((sum, x) => sum + (x.amount ?? 0), 0);
@@ -87,7 +93,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       <div className="stats">
         <a href={`/leads?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New leads</div><div className="value">{leads.length}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New customer bookings</div><div className="value">{totalBookings}</div></a>
-        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></a>
+        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Conversion</div><div className="value">{pct(prospects.length ? totalBookings / prospects.length : null)}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Revenue (new customers)</div><div className="value">{usd(totalRevenue)}</div></a>
         <a href={`/bookings/existing?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Existing customer bookings</div><div className="value">{existing.length}</div><div className="muted-s">{usd(Math.round(existingRevenue))}</div></a>
         <a href={`/calls?dir=in&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></a>

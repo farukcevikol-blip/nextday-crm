@@ -526,3 +526,15 @@ describe("direct-number call detection", () => {
     expect(textsFromZoomTranscript({ timeline: [{ text: "Hello" }, { users: [], text: "Next Day Cleaning" }] })).toBe("Hello Next Day Cleaning");
   });
 });
+
+import { scrubPayload } from "../src/lib/scrub";
+
+describe("card scrubbing", () => {
+  it("drops customer_notes and masks card-like numbers, keeps phones and dates", () => {
+    const out = scrubPayload({ customer_notes: "4111 1111 1111 1111 12/31 123", staff_notes: "card 4111-1111-1111-1111 called from (832) 561-3835", created_at: "2026-12-11T10:48:53-05:00", id: "175220" }) as Record<string, string>;
+    expect(out.customer_notes).toBeUndefined();
+    expect(out.staff_notes).toBe("card [card removed] called from (832) 561-3835");
+    expect(out.created_at).toBe("2026-12-11T10:48:53-05:00");
+    expect(out.id).toBe("175220");
+  });
+});

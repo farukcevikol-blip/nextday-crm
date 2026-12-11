@@ -19,14 +19,20 @@ export type ExistingBooking = {
   createdBy: string | null;
   agentId: string | null;
   cancelled: boolean;
+  /** Launch27 is_new_customer: the customer's first booking. */
+  isNew: boolean;
 };
 
 /**
- * Launch27 bookings for existing customers. The CRM does not store them (they are not leads),
+ * Launch27 bookings the CRM did not store (no lead behind them), read from the webhook log.
+ * isNew comes from Launch27's own is_new_customer flag: new customers count as new bookings
+ * for the agent, the rest are existing-customer bookings.
+ *
+ * (Older note) Launch27 bookings for existing customers. The CRM does not store them (they are not leads),
  * but every Launch27 webhook is logged, so they are read from the log: booking_created events
  * whose booking is not a CRM (new-customer) booking. The agent comes from Launch27 "created by".
  */
-export async function existingCustomerBookings(since: Date, until: Date): Promise<ExistingBooking[]> {
+export async function launch27OnlyBookings(since: Date, until: Date): Promise<ExistingBooking[]> {
   const events = await prisma.webhookEvent.findMany({
     where: { source: "launch27", event: { in: ["booking_created", "booking_cancelled"] }, createdAt: { gte: since } },
     orderBy: { createdAt: "asc" },
@@ -51,6 +57,7 @@ export async function existingCustomerBookings(since: Date, until: Date): Promis
       created.set(e.id, {
         id: e.id, at: w.createdAt, customer: e.customer_name ?? null, phone: e.customer_phone, amount: e.amount ?? null,
         serviceDate: e.service_date ?? null, createdBy: e.created_by, agentId: agentFor(e.created_by), cancelled: false,
+        isNew: String((w.body as Record<string, unknown> | null)?.is_new_customer ?? "").toLowerCase() === "true",
       });
     }
   }
@@ -61,4 +68,8 @@ export async function existingCustomerBookings(since: Date, until: Date): Promis
     .filter((b) => !crm.has(b.id))
     .map((b) => ({ ...b, cancelled: cancelled.has(b.id) }))
     .sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+export async function existingCustomerBookings(since: Date, until: Date) {
+  return (await launch27OnlyBookings(since, until)).filter((b) => !b.isNew);
 }
