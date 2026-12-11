@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { DateJump } from "@/components/DateJump";
 import { frequencyWeeks, forecastDates } from "@/lib/recurring";
 import { addDays, dateToDay, dayToDate, isDate, label, minutesLabel, timeSlots, todayEastern, weekDays } from "@/lib/calendar";
 
@@ -61,11 +62,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
           <a href={href(addDays(date, step))} aria-label="Next">›</a>
         </div>
         <strong style={{ fontSize: 17, marginLeft: 6 }}>{title}</strong>
-        <form style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
-          <input type="hidden" name="view" value={view} />
-          <input type="date" name="date" defaultValue={date} />
-          <button>Go</button>
-        </form>
+        <div style={{ marginLeft: "auto" }}><DateJump key={date} date={date} view={view} /></div>
         <div className="pills" style={{ margin: 0 }}>
           <a href={href(date, "day")} className={view === "day" ? "active" : ""}>Day</a>
           <a href={href(date, "week")} className={view === "week" ? "active" : ""}>Week</a>
