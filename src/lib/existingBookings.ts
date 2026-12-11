@@ -1,6 +1,13 @@
 import { prisma } from "./db";
 import { normalizeLaunch27Body, parseLaunch27Event } from "./launch27";
-import { normalizeName } from "./phone";
+import { normalizeName, normalizePhone } from "./phone";
+import { NDC } from "./zoom";
+
+/** Company lines used for placeholder / reserve slots in Launch27 (not real customers). */
+const COMPANY_NUMBERS = new Set([
+  ...NDC.numbers,
+  ...(process.env.COMPANY_SLOT_NUMBERS ?? "+17035594555,+17039759099").split(",").map((x) => normalizePhone(x.trim())).filter((x): x is string => !!x),
+]);
 
 export type ExistingBooking = {
   id: string;
@@ -37,6 +44,9 @@ export async function existingCustomerBookings(since: Date, until: Date): Promis
     if (!p.ok) continue;
     const e = p.event;
     if (e.event === "booking_cancelled") cancelled.add(e.id);
+    // "System" = Launch27 creating the next visit of a recurring booking, not an agent's booking.
+    else if (/^system$/i.test(e.created_by ?? "")) continue;
+    else if (e.customer_phone && COMPANY_NUMBERS.has(e.customer_phone)) continue;
     else if (w.createdAt < until && !created.has(e.id)) {
       created.set(e.id, {
         id: e.id, at: w.createdAt, customer: e.customer_name ?? null, phone: e.customer_phone, amount: e.amount ?? null,
