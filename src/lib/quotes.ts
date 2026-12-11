@@ -9,7 +9,7 @@ import { quoteEmail, quoteSms } from "@/lib/quoteTemplates";
 import { toView } from "@/lib/quoteView";
 import { sendEmail, sendSms } from "@/lib/messaging";
 
-const SOURCES: LeadSource[] = ["GOOGLE", "REFERRAL", "YELP", "ANGI", "OTHER"];
+const SOURCES: LeadSource[] = ["GOOGLE", "REFERRAL", "EXISTING", "YELP", "OTHER"];
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 const int = (f: FormData, k: string) => {
   const v = str(f, k);

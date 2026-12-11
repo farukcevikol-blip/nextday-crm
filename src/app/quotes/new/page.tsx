@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { LEAD_SOURCES } from "@/lib/leadStatus";
 import { createQuote } from "@/lib/quotes";
 import { emailConfigured, smsConfigured } from "@/lib/messaging";
 
@@ -36,7 +37,7 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
           <label style={row}>
             How did they find us?
             <select style={input} name="source" defaultValue="GOOGLE">
-              {["GOOGLE", "REFERRAL", "YELP", "ANGI", "OTHER"].map((s) => <option key={s}>{s}</option>)}
+              {LEAD_SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </label>
         )}

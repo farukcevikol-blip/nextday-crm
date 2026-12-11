@@ -3,6 +3,7 @@ import { formatPhone } from "@/lib/phone";
 import type { LeadStatus } from "@prisma/client";
 import { LEAD_STATUSES, isLeadStatus } from "@/lib/leadStatus";
 import { StatusSelect } from "@/components/StatusSelect";
+import { SourceSelect } from "@/components/SourceSelect";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 {formatPhone(l.phone)}
                 {l.email && <div style={{ color: "var(--muted)", fontSize: 12 }}>{l.email}</div>}
               </td>
-              <td style={cell}>{l.source}</td>
+              <td style={cell}><SourceSelect key={l.source} id={l.id} source={l.source} /></td>
               <td style={cell}><StatusSelect key={l.status} id={l.id} status={l.status} /></td>
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
               <td style={cell}>{l.agent?.name ?? "–"}</td>

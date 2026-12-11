@@ -11,8 +11,9 @@ datasource db {
 enum LeadSource {
   GOOGLE
   REFERRAL
+  EXISTING
   YELP
-  ANGI
+  ANGI // legacy, not offered in the UI
   OTHER
 }
 

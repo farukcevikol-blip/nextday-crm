@@ -1,4 +1,4 @@
-import type { LeadStatus } from "@prisma/client";
+import type { LeadSource, LeadStatus } from "@prisma/client";
 
 /** Statuses offered in the UI, in pipeline order. */
 export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
@@ -15,3 +15,15 @@ export const statusLabel = (s: LeadStatus) =>
   LEAD_STATUSES.find((x) => x.value === s)?.label ?? (s === "FOLLOW_UP" || s === "NURTURE" ? "1st Follow up" : s);
 
 export const isLeadStatus = (s: string): s is LeadStatus => LEAD_STATUSES.some((x) => x.value === s);
+
+/** Lead sources offered in the UI. */
+export const LEAD_SOURCES: { value: LeadSource; label: string }[] = [
+  { value: "GOOGLE", label: "Google" },
+  { value: "REFERRAL", label: "Referral" },
+  { value: "EXISTING", label: "Existing" },
+  { value: "YELP", label: "Yelp" },
+  { value: "OTHER", label: "Other" },
+];
+
+export const isLeadSource = (s: string): s is LeadSource => LEAD_SOURCES.some((x) => x.value === s) || s === "ANGI";
+export const sourceLabel = (s: LeadSource) => LEAD_SOURCES.find((x) => x.value === s)?.label ?? (s === "ANGI" ? "Angi" : s);

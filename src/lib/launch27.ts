@@ -73,7 +73,7 @@ export function parseLaunch27Event(body: unknown) {
   };
 }
 
-const SOURCES = ["GOOGLE", "REFERRAL", "YELP", "ANGI"] as const;
+const SOURCES = ["GOOGLE", "REFERRAL", "EXISTING", "YELP", "ANGI"] as const;
 export type Source = (typeof SOURCES)[number] | "OTHER";
 
 /** Map free-text source ("Google Ads", "Angi's List", "referral") to our enum. */
@@ -83,5 +83,6 @@ export function mapSource(raw: string | null | undefined): Source {
   if (s.includes("yelp")) return "YELP";
   if (s.includes("angi")) return "ANGI";
   if (s.includes("refer") || s.includes("friend")) return "REFERRAL";
+  if (s.includes("existing") || s.includes("returning") || s.includes("repeat")) return "EXISTING";
   return "OTHER";
 }
