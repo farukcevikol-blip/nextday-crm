@@ -12,6 +12,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <strong>Next Day Cleaning CRM</strong>
           <a href="/">Agent KPIs</a>
           <a href="/leads">Leads</a>
+          <a href="/quotes">Quotes</a>
+          <a href="/quotes/new">+ New quote</a>
           <a href="/recordings">Recordings</a>
           <a href="/agents">Agents</a>
         </nav>

@@ -1,0 +1,74 @@
+import { prisma } from "@/lib/db";
+import { createQuote } from "@/lib/quotes";
+import { emailConfigured, smsConfigured } from "@/lib/messaging";
+
+export const dynamic = "force-dynamic";
+
+const SERVICES = ["Standard Cleaning", "Deep Cleaning", "Move In / Move Out", "Post-Construction", "Office Cleaning"];
+const FREQ = ["One-time", "Weekly", "Every 2 weeks", "Every 4 weeks"];
+const row = { display: "grid", gridTemplateColumns: "220px 320px", gap: 8, alignItems: "center", marginBottom: 10 };
+const input = { padding: 6, fontSize: 14 };
+
+export default async function NewQuote({ searchParams }: { searchParams: Promise<{ lead?: string; error?: string }> }) {
+  const sp = await searchParams;
+  const [lead, agents] = await Promise.all([
+    sp.lead ? prisma.lead.findUnique({ where: { id: sp.lead } }) : null,
+    prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+  ]);
+  const testMode = !emailConfigured() || !smsConfigured();
+  return (
+    <>
+      <h1>New quote</h1>
+      {sp.error && <p style={{ color: "#b00020" }}>⚠️ {sp.error}</p>}
+      {testMode && (
+        <p style={{ background: "#fff4e5", padding: 10, maxWidth: 560 }}>
+          Test mode: {!emailConfigured() && "email"}{!emailConfigured() && !smsConfigured() && " and "}{!smsConfigured() && "SMS"} provider is not
+          connected yet. The quote is saved and the message is logged, but nothing is sent to the customer.
+        </p>
+      )}
+      <form action={createQuote}>
+        {lead && <input type="hidden" name="leadId" value={lead.id} />}
+        <h3>Customer</h3>
+        <label style={row}>Name <input style={input} name="name" defaultValue={lead?.name ?? ""} /></label>
+        <label style={row}>Phone <input style={input} name="phone" defaultValue={lead?.phone ?? ""} placeholder="(703) 555-0123" /></label>
+        <label style={row}>Email <input style={input} name="email" type="email" defaultValue={lead?.email ?? ""} /></label>
+        {!lead && (
+          <label style={row}>
+            How did they find us?
+            <select style={input} name="source" defaultValue="GOOGLE">
+              {["GOOGLE", "REFERRAL", "YELP", "ANGI", "OTHER"].map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </label>
+        )}
+        <h3>Quote</h3>
+        <label style={row}>
+          Agent
+          <select style={input} name="agentId" defaultValue={lead?.agentId ?? ""}>
+            <option value="">–</option>
+            {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </label>
+        <label style={row}>
+          Service
+          <select style={input} name="service">{SERVICES.map((s) => <option key={s}>{s}</option>)}</select>
+        </label>
+        <label style={row}>
+          Frequency
+          <select style={input} name="frequency">{FREQ.map((s) => <option key={s}>{s}</option>)}</select>
+        </label>
+        <label style={row}>Bedrooms <input style={input} name="bedrooms" type="number" min={0} max={20} /></label>
+        <label style={row}>Bathrooms <input style={input} name="bathrooms" type="number" min={0} max={20} /></label>
+        <label style={row}>Date (optional) <input style={input} name="serviceDate" type="date" /></label>
+        <label style={row}>Price ($) <input style={input} name="price" required inputMode="decimal" placeholder="180" /></label>
+        <label style={row}>Note to customer (optional) <textarea style={input} name="notes" rows={3} /></label>
+        <h3>Send</h3>
+        <label style={{ display: "block", marginBottom: 6 }}><input type="checkbox" name="sendEmail" defaultChecked /> Send by email</label>
+        <label style={{ display: "block", marginBottom: 6 }}><input type="checkbox" name="sendSms" defaultChecked /> Send by text (SMS)</label>
+        <label style={{ display: "block", marginBottom: 16 }}>
+          <input type="checkbox" name="smsConsent" defaultChecked={lead?.smsConsent ?? false} /> Customer agreed to receive texts
+        </label>
+        <button type="submit" style={{ padding: "8px 20px", fontSize: 15 }}>Create &amp; send quote</button>
+      </form>
+    </>
+  );
+}

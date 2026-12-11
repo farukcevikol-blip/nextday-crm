@@ -44,6 +44,7 @@ model Agent {
   calls        Call[]
   bookings     Booking[]
   recordings   Recording[]
+  quotes       Quote[]
   createdAt    DateTime    @default(now())
 }
 
@@ -60,6 +61,9 @@ model Lead {
   launch27QuoteId String?
   smsConsent      Boolean     @default(false)
   emailConsent    Boolean     @default(false)
+  smsOptOut       Boolean     @default(false) // customer replied STOP
+  quotes          Quote[]
+  messages        Message[]
   agentId         String?
   agent           Agent?      @relation(fields: [agentId], references: [id])
   calls           Call[]
@@ -139,4 +143,47 @@ model WebhookEvent {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// A price quote written by an agent in the CRM and sent to the customer.
+model Quote {
+  id          String    @id @default(cuid())
+  leadId      String
+  lead        Lead      @relation(fields: [leadId], references: [id])
+  agentId     String?
+  agent       Agent?    @relation(fields: [agentId], references: [id])
+  service     String
+  frequency   String
+  bedrooms    Int?
+  bathrooms   Int?
+  serviceDate DateTime?
+  price       Decimal   @db.Decimal(10, 2)
+  notes       String?
+  token       String    @unique // secret part of the customer link /q/<token>
+  viewedAt    DateTime?
+  acceptedAt  DateTime?
+  messages    Message[]
+  createdAt   DateTime  @default(now())
+
+  @@index([leadId])
+  @@index([agentId, createdAt])
+}
+
+/// Every email/SMS the CRM sends (or tried to send).
+model Message {
+  id         String   @id @default(cuid())
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id])
+  quoteId    String?
+  quote      Quote?   @relation(fields: [quoteId], references: [id])
+  channel    String // email | sms
+  to         String
+  subject    String?
+  body       String
+  status     String // sent | failed | test (no provider configured) | blocked
+  providerId String?
+  error      String?
+  createdAt  DateTime @default(now())
+
+  @@index([leadId, createdAt])
 }

@@ -47,7 +47,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <td style={cell}>{l.email ?? "–"}</td>
               <td style={cell}>{l.source}</td>
               <td style={cell}>{l.status}</td>
-              <td style={cell}>{l.quotedPrice ? `$${l.quotedPrice}` : "–"}</td>
+              <td style={cell}>{l.quotedPrice ? `$${l.quotedPrice} ` : ""}<a href={`/quotes/new?lead=${l.id}`}>{l.quotedPrice ? "new" : "+ quote"}</a></td>
               <td style={cell}>{l.agent?.name ?? "–"}</td>
               <td style={cell}>{l._count.calls}</td>
               <td style={cell}>

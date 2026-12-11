@@ -263,3 +263,41 @@ describe("launch27 raw zapier record", () => {
     expect(r.ok && r.event).toMatchObject({ event: "quote_created", id: "Q1", customer_phone: "+17035550100", amount: 222.22, created_by: "Hafsa D", customer_name: "Preview User" });
   });
 });
+
+import { quoteEmail, quoteSms, smsAllowedNow } from "@/lib/quoteTemplates";
+
+describe("quotes", () => {
+  const q = {
+    customerName: "Jane Doe",
+    service: "Deep Cleaning",
+    frequency: "One-time",
+    bedrooms: 3,
+    bathrooms: 2,
+    serviceDate: new Date("2026-12-15T00:00:00Z"),
+    price: 240,
+    notes: "Includes inside fridge <b>",
+    agentName: "Cem Yilmaz",
+    link: "https://x.test/q/abc",
+  };
+  it("builds the SMS with price, date and STOP", () => {
+    const s = quoteSms(q);
+    expect(s).toContain("Hi Jane");
+    expect(s).toContain("Cem from Next Day Cleaning");
+    expect(s).toContain("Deep Cleaning (One-time), 3 bed / 2 bath on Tuesday, December 15: $240.");
+    expect(s).toContain("View & approve: https://x.test/q/abc");
+    expect(s).toContain("Reply STOP to opt out.");
+  });
+  it("builds the email and escapes notes", () => {
+    const e = quoteEmail({ ...q, price: 199.5 });
+    expect(e.subject).toBe("Your Next Day Cleaning quote: $199.50");
+    expect(e.html).toContain("&lt;b&gt;");
+    expect(e.text).toContain("Price: $199.50");
+    expect(e.html).toContain("View &amp; approve quote");
+  });
+  it("only allows texts 8am–8pm Eastern", () => {
+    expect(smsAllowedNow(new Date("2026-12-10T13:00:00Z"))).toBe(true); // 8am EST
+    expect(smsAllowedNow(new Date("2026-12-10T12:59:00Z"))).toBe(false); // 7:59am
+    expect(smsAllowedNow(new Date("2026-12-11T00:59:00Z"))).toBe(true); // 7:59pm
+    expect(smsAllowedNow(new Date("2026-12-11T01:00:00Z"))).toBe(false); // 8pm
+  });
+});
