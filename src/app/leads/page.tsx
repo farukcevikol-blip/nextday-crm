@@ -43,6 +43,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     orderBy: { createdAt: "desc" },
     take: 200,
   });
+  const emailCounts = new Map(
+    (await prisma.message.groupBy({
+      by: ["leadId"],
+      where: { channel: "email", leadId: { in: leads.map((l) => l.id) }, status: { in: ["sent", "received", "test"] } },
+      _count: { _all: true },
+    })).map((r) => [r.leadId, r._count._all]),
+  );
   return (
     <>
       <h1>Leads</h1>
@@ -57,7 +64,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </div>
       <table>
         <thead>
-          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Quote", "Agent", "Calls", "Texts", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
+          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Quote", "Agent", "Calls", "Texts", "Emails", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {leads.map((l) => (
@@ -73,6 +80,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <td style={cell}>{l._count.calls}</td>
               <td style={{ whiteSpace: "nowrap" }}>
                 <a href={`/leads/${l.id}/texts`} className="text-link" title="Open text messages">💬 {l._count.messages || "Text"}</a>
+              </td>
+              <td style={{ whiteSpace: "nowrap" }}>
+                <a href={`/leads/${l.id}/emails`} className="text-link" title="Open emails">✉️ {emailCounts.get(l.id) || "Email"}</a>
               </td>
               <td style={cell}>
                 {l.recordings[0] ? (
