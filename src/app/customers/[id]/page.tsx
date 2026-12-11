@@ -1,122 +1,174 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { CustomerForm } from "@/components/CustomerForm";
-import { dateToDay, label, minutesLabel, todayEastern, dayToDate } from "@/lib/calendar";
+import { addCustomerTag, removeCustomerTag, saveCustomerNotes } from "@/lib/customers";
+import { dateToDay, dayToDate, minutesLabel, todayEastern } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
-const money = (v: unknown) => (v == null ? "–" : `$${Number(v).toFixed(2).replace(/\.00$/, "")}`);
-const when = (d: Date | null, start: number | null) =>
-  d ? `${label(dateToDay(d), { weekday: "short", month: "short", day: "numeric", year: "numeric" })}${start != null ? ` · ${minutesLabel(start)}` : ""}` : "–";
+type Tab = "upcoming" | "completed" | "cancelled" | "quotes";
+const TABS: Tab[] = ["upcoming", "completed", "cancelled", "quotes"];
+const TAB_LABEL: Record<Tab, string> = { upcoming: "Upcoming Bookings", completed: "Completed Bookings", cancelled: "Cancelled Bookings", quotes: "Quotes Sent" };
+const AVATAR = ["#c3c93a", "#3aa1c9", "#c97a3a", "#7a3ac9", "#3ac98a", "#c93a6a"];
 
-type B = {
-  id: string;
-  serviceDate: Date | null;
-  startMin: number | null;
-  serviceType: string | null;
-  package: string | null;
-  frequency: string | null;
-  amount: unknown;
-  status: string;
-  team: { name: string; color: string } | null;
+const money = (v: unknown) => (v == null ? "–" : `$${Number(v).toFixed(2)}`);
+const initials = (name: string | null | undefined) =>
+  (name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+const mdy = (d: Date) => {
+  const [y, m, day] = dateToDay(d).split("-");
+  return `${m}/${day}/${y}`;
 };
+const hm = (min: number) => minutesLabel(min).replace(" ", "");
 
-function BookingTable({ rows, empty }: { rows: B[]; empty: string }) {
-  if (rows.length === 0) return <p style={{ color: "var(--muted)" }}>{empty}</p>;
-  return (
-    <table>
-      <thead><tr><th>Date</th><th>Service</th><th>Frequency</th><th>Team</th><th>Total</th><th>Status</th></tr></thead>
-      <tbody>
-        {rows.map((b) => (
-          <tr key={b.id}>
-            <td style={{ whiteSpace: "nowrap" }}><a href={`/bookings/${b.id}`}>{when(b.serviceDate, b.startMin)}</a></td>
-            <td>{b.package ?? b.serviceType ?? "–"}</td>
-            <td>{b.frequency ?? "–"}</td>
-            <td>{b.team ? <><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 3, background: b.team.color, marginRight: 6 }} />{b.team.name}</> : "–"}</td>
-            <td>{money(b.amount)}</td>
-            <td><span className={`badge ${b.status === "CANCELLED" ? "LOST" : b.status === "COMPLETED" ? "BOOKED" : "QUOTED"}`}>{b.status.toLowerCase()}</span></td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; edit?: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; edit?: string; msg?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const c = await prisma.customer.findUnique({ where: { id } });
   if (!c) notFound();
   const today = dayToDate(todayEastern());
-  const bookingWhere = { OR: [{ customerId: c.id }, ...(c.leadId ? [{ leadId: c.leadId }] : [])] };
+  const mine = { OR: [{ customerId: c.id }, ...(c.leadId ? [{ leadId: c.leadId }] : [])] };
   const include = { team: { select: { name: true, color: true } } };
-  const [quotes, future, past, cancelled] = await Promise.all([
+  const [upcoming, completed, cancelled, quotes] = await Promise.all([
+    prisma.booking.findMany({ where: { AND: [mine, { status: "ACTIVE" }, { OR: [{ serviceDate: { gte: today } }, { serviceDate: null }] }] }, orderBy: [{ serviceDate: "asc" }, { startMin: "asc" }], include }),
+    prisma.booking.findMany({ where: { AND: [mine, { OR: [{ status: "COMPLETED" }, { status: "ACTIVE", serviceDate: { lt: today } }] }] }, orderBy: { serviceDate: "desc" }, include }),
+    prisma.booking.findMany({ where: { AND: [mine, { status: "CANCELLED" }] }, orderBy: { serviceDate: "desc" }, include }),
     c.leadId
       ? prisma.quote.findMany({ where: { leadId: c.leadId }, orderBy: { createdAt: "desc" }, include: { agent: true, messages: { select: { channel: true, status: true } }, booking: { select: { id: true, status: true } } } })
       : Promise.resolve([]),
-    prisma.booking.findMany({ where: { AND: [bookingWhere, { status: "ACTIVE" }, { OR: [{ serviceDate: { gte: today } }, { serviceDate: null }] }] }, orderBy: [{ serviceDate: "asc" }, { startMin: "asc" }], include }),
-    prisma.booking.findMany({ where: { AND: [bookingWhere, { status: { not: "CANCELLED" } }, { OR: [{ serviceDate: { lt: today } }, { status: "COMPLETED" }] }] }, orderBy: { serviceDate: "desc" }, include }),
-    prisma.booking.findMany({ where: { AND: [bookingWhere, { status: "CANCELLED" }] }, orderBy: { serviceDate: "desc" }, include }),
   ]);
-  const address = [c.address, c.city, [c.state, c.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-  const sent = (ms: { channel: string; status: string }[]) =>
-    ms.length === 0 ? "–" : ms.map((m) => `${m.channel === "sms" ? "Text" : "Email"} ${m.status === "sent" ? "✅" : m.status === "test" ? "🧪" : "⚠️"}`).join(" · ");
+  const counts: Record<Tab, number> = { upcoming: upcoming.length, completed: completed.length, cancelled: cancelled.length, quotes: quotes.length };
+  const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : upcoming.length || !quotes.length ? "upcoming" : "quotes";
+  const list = tab === "upcoming" ? upcoming : tab === "completed" ? completed : tab === "cancelled" ? cancelled : [];
+  const all = [...upcoming, ...completed, ...cancelled];
+  const fmtAddr = (x: { address: string | null; city: string | null; state: string | null; zip: string | null }) =>
+    [x.address, x.city, [x.state, x.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const addresses = [...new Set([fmtAddr(c), ...all.map(fmtAddr)].filter(Boolean))];
+  const payment = all.find((b) => b.paymentMethod)?.paymentMethod;
+  const color = AVATAR[(c.name ?? c.id).length % AVATAR.length];
 
   return (
     <>
-      <h1 style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        {c.name ?? "Customer"}
-        {!c.active && <span className="badge LOST">Inactive</span>}
-        <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          {c.leadId && <a href={`/quotes/new?lead=${c.leadId}`} className="bk-btn back" style={{ padding: "8px 14px", fontSize: 14 }}>＋ New Quote</a>}
-          <a href={`/bookings/new?customer=${c.id}`} className="bk-btn" style={{ padding: "8px 14px", fontSize: 14, background: "var(--brand)" }}>＋ New Booking</a>
-        </span>
+      <h1 style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+        <a href="/customers" style={{ color: "inherit" }}>Customers</a>
+        <span style={{ color: "var(--muted)", fontWeight: 400, fontSize: 20 }}>/ {c.name ?? "Customer"}</span>
       </h1>
       {sp.msg && <p style={{ color: "#b42318" }}>⚠️ {sp.msg}</p>}
 
-      <div className="stats" style={{ marginBottom: 16 }}>
-        <div className="stat"><div className="label">Phone</div><div className="value" style={{ fontSize: 17 }}>{c.phone?.startsWith("+1") ? formatPhone(c.phone) : c.phone ?? "–"}</div></div>
-        <div className="stat"><div className="label">Email</div><div className="value" style={{ fontSize: 17, wordBreak: "break-all" }}>{c.email ?? "–"}</div></div>
-        <div className="stat"><div className="label">Address</div><div className="value" style={{ fontSize: 15 }}>{address || "–"}</div></div>
-        <div className="stat"><div className="label">Bookings</div><div className="value">{future.length + past.length}</div></div>
-      </div>
+      <div className="cust">
+        <aside className="cust-side card">
+          <div className="cust-legend">
+            Customer Info
+            <details className="gear">
+              <summary title="Actions">⚙︎ ▾</summary>
+              <div className="gear-menu">
+                <a href={`/customers/${c.id}?edit=1`}>Edit Contact Info</a>
+                {c.leadId && <a href={`/quotes/new?lead=${c.leadId}`}>Send a Quote</a>}
+                <a href={`/bookings/new?customer=${c.id}`}>Create Booking</a>
+              </div>
+            </details>
+          </div>
+          <div className="cust-avatar" style={{ background: color }}>{initials(c.name)}</div>
+          <div style={{ textAlign: "center", lineHeight: 1.6 }}>
+            <strong>{c.name ?? "–"}</strong>
+            <div>{c.phone?.startsWith("+1") ? formatPhone(c.phone) : c.phone ?? ""}</div>
+            <div style={{ wordBreak: "break-all" }}>{c.email ?? ""}</div>
+            <div style={{ color: "var(--muted)", marginTop: 10 }}>Customer since {c.createdAt.getFullYear()}</div>
+            {!c.active && <span className="badge LOST">Inactive</span>}
+          </div>
+          {sp.edit === "1" && <CustomerForm c={c} />}
 
-      <h3>Quotes sent</h3>
-      {quotes.length === 0 ? <p style={{ color: "var(--muted)" }}>No quotes yet.</p> : (
-        <table>
-          <thead><tr><th>Sent</th><th>Service</th><th>Price</th><th>Agent</th><th>Sent by</th><th>Customer</th><th>Booking</th></tr></thead>
-          <tbody>
-            {quotes.map((q) => (
-              <tr key={q.id}>
-                <td style={{ whiteSpace: "nowrap" }}><a href={`/quotes/${q.id}`}>{q.createdAt.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })}</a></td>
-                <td>{q.service}<div style={{ fontSize: 12, color: "var(--muted)" }}>{q.frequency}</div></td>
-                <td>{money(q.price)}</td>
-                <td>{q.agent?.name ?? "–"}</td>
-                <td style={{ fontSize: 13 }}>{sent(q.messages)}</td>
-                <td>{q.acceptedAt ? "✅ approved" : q.viewedAt ? "👀 opened" : "–"}</td>
-                <td>
-                  {q.booking && q.booking.status !== "CANCELLED"
-                    ? <a href={`/bookings/${q.booking.id}`}>📅 booked</a>
-                    : <a href={`/bookings/new?quote=${q.id}`} className="convert-btn">Convert to booking</a>}
-                </td>
-              </tr>
+          <div className="cust-legend">Addresses</div>
+          {addresses.length === 0 ? <p className="muted-s">No address yet.</p> : (
+            <>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>Default Address:</div>
+              <p style={{ marginTop: 4 }}>{addresses[0]}</p>
+              {addresses.slice(1).map((a) => <p key={a} className="muted-s">{a}</p>)}
+            </>
+          )}
+
+          <div className="cust-legend">Tags</div>
+          <div className="tags">
+            {c.tags.map((t) => (
+              <form key={t} action={removeCustomerTag} className="tag">
+                <input type="hidden" name="id" value={c.id} />
+                <input type="hidden" name="tag" value={t} />
+                {t} <button title="Remove tag">×</button>
+              </form>
             ))}
-          </tbody>
-        </table>
-      )}
+          </div>
+          <form action={addCustomerTag} style={{ display: "flex", gap: 6, marginTop: 6 }}>
+            <input type="hidden" name="id" value={c.id} />
+            <input name="tag" placeholder="Add a tag (door code, pets…)" style={{ flex: 1, minWidth: 0 }} />
+            <button>Add</button>
+          </form>
 
-      <h3>Future bookings</h3>
-      <BookingTable rows={future} empty="No upcoming bookings." />
-      <h3>Past bookings</h3>
-      <BookingTable rows={past} empty="No past bookings." />
-      <h3>Cancelled bookings</h3>
-      <BookingTable rows={cancelled} empty="No cancelled bookings." />
+          <div className="cust-legend">Notes</div>
+          <form action={saveCustomerNotes}>
+            <input type="hidden" name="id" value={c.id} />
+            <textarea name="notes" rows={3} defaultValue={c.notes ?? ""} style={{ width: "100%", boxSizing: "border-box" }} />
+            <button style={{ marginTop: 6 }}>Save notes</button>
+          </form>
 
-      <details style={{ marginTop: 20 }} open={sp.edit === "1"}>
-        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Edit customer</summary>
-        <CustomerForm c={c} />
-      </details>
+          <div className="cust-legend">Payment Method</div>
+          <p className="muted-s">{payment ?? "None yet"}</p>
+        </aside>
+
+        <section className="cust-main card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+            <details className="tab-pick">
+              <summary>{TAB_LABEL[tab]} ({counts[tab]}) <span style={{ fontSize: 14 }}>▾</span></summary>
+              <div className="gear-menu" style={{ left: 0, right: "auto", minWidth: 260 }}>
+                {TABS.map((t) => (
+                  <a key={t} href={`/customers/${c.id}?tab=${t}`}>{t === tab ? "✓ " : ""}{TAB_LABEL[t]} ({counts[t]})</a>
+                ))}
+              </div>
+            </details>
+            <a href={`/bookings/new?customer=${c.id}`} className="bk-btn" style={{ padding: "10px 18px" }}>Create Booking</a>
+          </div>
+
+          {tab === "quotes" ? (
+            quotes.length === 0 ? <p className="muted-s">Customer has 0 Quotes.</p> : quotes.map((q) => (
+              <div key={q.id} className="cust-item">
+                <a href={`/quotes/${q.id}`} className="cust-item-title">{q.service} · {money(q.price)}</a>
+                <div>Sent {q.createdAt.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "short" })}{q.agent ? ` by ${q.agent.name}` : ""}</div>
+                <div className="muted-s">📅 {q.frequency} · {q.messages.map((m) => `${m.channel === "sms" ? "Text" : "Email"} ${m.status === "sent" ? "sent" : m.status === "test" ? "test" : m.status}`).join(" · ") || "not sent"}</div>
+                <div style={{ marginTop: 8, display: "flex", gap: 10, alignItems: "center" }}>
+                  {q.acceptedAt ? <span className="badge BOOKED">Approved by customer</span> : q.viewedAt ? <span className="badge QUOTED">Opened</span> : <span className="badge NEW">Not opened</span>}
+                  {q.booking && q.booking.status !== "CANCELLED"
+                    ? <a href={`/bookings/${q.booking.id}`}>📅 Booked</a>
+                    : <a href={`/bookings/new?quote=${q.id}`} className="convert-btn">Convert to booking</a>}
+                </div>
+              </div>
+            ))
+          ) : list.length === 0 ? (
+            <p className="muted-s">Customer has 0 {TAB_LABEL[tab]}.</p>
+          ) : (
+            list.map((b) => (
+              <div key={b.id} className="cust-item">
+                <a href={`/bookings/${b.id}`} className="cust-item-title">{fmtAddr(b) || addresses[0] || "No address"}</a>
+                <div>
+                  {b.serviceDate ? mdy(b.serviceDate) : "No date"}
+                  {b.startMin != null && ` ${hm(b.startMin)}${b.durationMin ? ` - ${hm(b.startMin + b.durationMin)}` : ""}`}
+                </div>
+                <div className="muted-s">📅 {b.frequency ?? "One Time"}</div>
+                <div style={{ fontWeight: 600 }}>{b.serviceType ?? "Service"}</div>
+                {b.package && <div className="muted-s">{b.package}</div>}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+                  {b.team ? (
+                    <>
+                      <span className="team-avatar" style={{ background: b.team.color }}>{initials(b.team.name)}</span>
+                      <span style={{ fontSize: 17 }}>{b.team.name}</span>
+                    </>
+                  ) : <span className="muted-s">No team assigned</span>}
+                  <span style={{ marginLeft: "auto", fontWeight: 600 }}>{money(b.amount)}</span>
+                  {b.status === "CANCELLED" && <span className="badge LOST">Cancelled</span>}
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      </div>
     </>
   );
 }

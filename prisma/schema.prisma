@@ -281,6 +281,7 @@ model Customer {
   state      String?
   zip        String?
   notes      String?
+  tags       String[]  @default([])
   active     Boolean   @default(true)
   source     String    @default("crm") // crm | launch27
   launch27Id String?   @unique

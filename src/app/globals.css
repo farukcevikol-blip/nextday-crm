@@ -147,3 +147,28 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .bk-fields input[name=firstName], .bk-fields input[name=lastName], .bk-fields input[name=city] { width: 200px; }
 .import-box { position: relative; } .import-box summary { list-style: none; } .import-box summary::-webkit-details-marker { display: none; }
 .content table th { text-align: left; }
+/* Customer detail (Launch27 layout) */
+.cust { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: flex-start; }
+.cust-side { padding: 20px; margin: 0; }
+.cust-main { padding: 20px; margin: 0; min-height: 300px; }
+.cust-legend { display: flex; justify-content: space-between; align-items: center; font-size: 20px; color: #98a2b3; font-weight: 600; padding-bottom: 6px; border-bottom: 3px solid #d0d5dd; margin: 22px 0 12px; }
+.cust-legend:first-child { margin-top: 0; }
+.cust-avatar { width: 112px; height: 112px; margin: 6px auto 14px; display: grid; place-items: center; color: #fff; font-size: 46px; font-weight: 500; }
+.muted-s { color: var(--muted); font-size: 14px; }
+.gear { position: relative; font-size: 14px; color: #475467; }
+.gear summary, .tab-pick summary { list-style: none; cursor: pointer; }
+.gear summary::-webkit-details-marker, .tab-pick summary::-webkit-details-marker { display: none; }
+.gear-menu { position: absolute; right: 0; top: 100%; z-index: 10; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(16,24,40,.12); padding: 6px 0; min-width: 190px; }
+.gear-menu a { display: block; padding: 8px 14px; color: #344054; font-weight: 500; font-size: 14px; white-space: nowrap; }
+.gear-menu a:hover { background: #f2f4f7; text-decoration: none; }
+.tab-pick { position: relative; }
+.tab-pick summary { font-size: 20px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 6px; background: #f9fafb; }
+.cust-item { padding: 22px 0; border-bottom: 1px solid var(--line); }
+.cust-item:last-child { border-bottom: 0; }
+.cust-item-title { display: block; font-size: 20px; font-weight: 600; color: #2e6f9e; margin-bottom: 6px; }
+.team-avatar { width: 30px; height: 30px; display: grid; place-items: center; color: #fff; font-size: 12px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { display: inline-flex; align-items: center; gap: 6px; background: #5bc0de; color: #fff; font-weight: 600; font-size: 13px; padding: 3px 8px; border-radius: 4px; margin: 0; }
+.tag button { background: none; border: 0; color: #fff; padding: 0; cursor: pointer; font-size: 15px; line-height: 1; }
+.cust-side .card { box-shadow: none; padding: 10px 0; border: 0; }
+@media (max-width: 900px) { .cust { grid-template-columns: 1fr; } }

@@ -24,3 +24,28 @@ export async function saveCustomer(form: FormData) {
   revalidatePath("/customers");
   redirect(`/customers/${c.id}`);
 }
+
+export async function addCustomerTag(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const tag = str(form, "tag");
+  const c = await prisma.customer.findUnique({ where: { id } });
+  if (c && tag && !c.tags.includes(tag)) await prisma.customer.update({ where: { id }, data: { tags: [...c.tags, tag.slice(0, 80)] } });
+  revalidatePath(`/customers/${id}`);
+  redirect(`/customers/${id}`);
+}
+
+export async function removeCustomerTag(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const tag = String(form.get("tag") ?? "");
+  const c = await prisma.customer.findUnique({ where: { id } });
+  if (c) await prisma.customer.update({ where: { id }, data: { tags: c.tags.filter((t) => t !== tag) } });
+  revalidatePath(`/customers/${id}`);
+  redirect(`/customers/${id}`);
+}
+
+export async function saveCustomerNotes(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  await prisma.customer.update({ where: { id }, data: { notes: str(form, "notes") } });
+  revalidatePath(`/customers/${id}`);
+  redirect(`/customers/${id}`);
+}
