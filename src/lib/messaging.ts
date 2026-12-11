@@ -56,7 +56,7 @@ async function twilioSms(to: string, body: string): Promise<Result> {
   return res.ok ? { status: "sent", providerId: data.sid } : { status: "failed", error: data.message ?? `HTTP ${res.status}` };
 }
 
-export async function sendEmail(opts: { leadId?: string | null; quoteId?: string; bookingId?: string; to: string; subject: string; html: string; text: string }) {
+export async function sendEmail(opts: { leadId?: string | null; customerId?: string | null; quoteId?: string; bookingId?: string; to: string; subject: string; html: string; text: string }) {
   let r: Result;
   try {
     r = await resendEmail(opts.to, opts.subject, opts.html, opts.text);
@@ -64,22 +64,31 @@ export async function sendEmail(opts: { leadId?: string | null; quoteId?: string
     r = { status: "failed", error: String(e) };
   }
   return prisma.message.create({
-    data: { leadId: opts.leadId ?? null, quoteId: opts.quoteId, bookingId: opts.bookingId, channel: "email", to: opts.to, subject: opts.subject, body: opts.text, status: r.status, providerId: r.providerId, error: r.error },
+    data: { leadId: opts.leadId ?? null, customerId: opts.leadId ? null : opts.customerId ?? null, quoteId: opts.quoteId, bookingId: opts.bookingId, channel: "email", to: opts.to, subject: opts.subject, body: opts.text, status: r.status, providerId: r.providerId, error: r.error },
   });
 }
 
 export const SMS_MAX_PER_24H = 3;
 
-/** Checks opt-out, consent, quiet hours and the 3-per-24h limit before sending. */
-export async function sendSms(opts: { leadId: string; quoteId?: string; to: string; body: string; now?: Date; manual?: boolean }) {
+/**
+ * Checks opt-out, consent, quiet hours and the 3-per-24h limit before sending.
+ * Goes to a lead (new customer) or, for existing customers who are not leads, to a customer.
+ */
+export async function sendSms(opts: { leadId?: string | null; customerId?: string | null; quoteId?: string; to: string; body: string; now?: Date; manual?: boolean }) {
   const now = opts.now ?? new Date();
-  const lead = await prisma.lead.findUnique({ where: { id: opts.leadId } });
+  const leadId = opts.leadId ?? null;
+  const customerId = leadId ? null : opts.customerId ?? null;
+  const who = leadId
+    ? await prisma.lead.findUnique({ where: { id: leadId }, select: { smsOptOut: true, smsConsent: true } })
+    : customerId
+      ? await prisma.customer.findUnique({ where: { id: customerId }, select: { smsOptOut: true, smsConsent: true } })
+      : null;
   const recent = await prisma.message.count({
-    where: { leadId: opts.leadId, channel: "sms", status: "sent", createdAt: { gte: new Date(now.getTime() - 864e5) } },
+    where: { ...(leadId ? { leadId } : { customerId }), channel: "sms", status: "sent", createdAt: { gte: new Date(now.getTime() - 864e5) } },
   });
   let r: Result;
-  if (!lead || lead.smsOptOut) r = { status: "blocked", error: "Customer opted out (STOP)" };
-  else if (!lead.smsConsent) r = { status: "blocked", error: "No SMS consent" };
+  if (!who || who.smsOptOut) r = { status: "blocked", error: "Customer opted out (STOP)" };
+  else if (!who.smsConsent) r = { status: "blocked", error: "No SMS consent" };
   else if (!smsAllowedNow(now)) r = { status: "blocked", error: "Quiet hours: texts only 8am–8pm Eastern" };
   // The 3-per-24h cap is for automatic texts; an agent replying in a conversation is not capped.
   else if (!opts.manual && recent >= SMS_MAX_PER_24H) r = { status: "blocked", error: `Limit: max ${SMS_MAX_PER_24H} texts per 24h` };
@@ -91,8 +100,9 @@ export async function sendSms(opts: { leadId: string; quoteId?: string; to: stri
     }
   }
   const { optedOut, ...rest } = r;
-  if (optedOut) await prisma.lead.update({ where: { id: opts.leadId }, data: { smsOptOut: true } });
+  if (optedOut && leadId) await prisma.lead.update({ where: { id: leadId }, data: { smsOptOut: true } });
+  if (optedOut && customerId) await prisma.customer.update({ where: { id: customerId }, data: { smsOptOut: true } });
   return prisma.message.create({
-    data: { leadId: opts.leadId, quoteId: opts.quoteId, channel: "sms", to: opts.to, body: opts.body, ...rest },
+    data: { leadId, customerId, quoteId: opts.quoteId, channel: "sms", to: opts.to, body: opts.body, ...rest },
   });
 }

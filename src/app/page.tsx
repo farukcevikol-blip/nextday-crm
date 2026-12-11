@@ -20,7 +20,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     prisma.booking.findMany({ where: { createdAt: { gte: since }, leadId: { not: null } } }),
     // Texts sent to customers (test mode counts too until Twilio is live).
     prisma.message.findMany({
-      where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since } },
+      where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since }, leadId: { not: null } },
       select: { quote: { select: { agentId: true } }, lead: { select: { agentId: true } } },
     }),
   ]);

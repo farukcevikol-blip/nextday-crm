@@ -105,54 +105,54 @@ model Call {
 }
 
 model Booking {
-  id          String        @id @default(cuid())
-  launch27Id  String?       @unique // null = booked in the CRM (Convert to booking), not yet seen from Launch27
-  status      BookingStatus @default(ACTIVE)
-  amount      Decimal?      @db.Decimal(10, 2)
-  serviceDate DateTime? // the day (UTC midnight of the Eastern date)
-  startMin    Int? // start time, minutes after midnight Eastern (e.g. 540 = 9:00 AM)
-  durationMin Int?
-  teamId      String?
-  team        Team?         @relation(fields: [teamId], references: [id])
-  quoteId     String?       @unique
-  quote       Quote?        @relation(fields: [quoteId], references: [id])
-  address     String?
-  city        String?
-  state       String?
-  zip         String?
-  notes       String? // by staff
-  customerNotes String?
-  frequency   String?
-  serviceType String?
-  package     String?
-  extraHours  Decimal?      @db.Decimal(4, 1)
-  servicePrice Decimal?     @db.Decimal(10, 2)
-  extrasAmount Decimal?     @db.Decimal(10, 2)
-  discountCode String?
-  discountAmount Decimal?   @db.Decimal(10, 2)
-  adjustment  Decimal?      @db.Decimal(10, 2)
-  tip         Decimal?      @db.Decimal(10, 2)
-  paymentMethod String?
-  requestedTeamId String?
-  teamHasKey  Boolean       @default(false)
-  smsReminders Boolean      @default(false)
-  createdBy   String? // "crm" when made on the New Booking page
-  rating      Int? // 1-5 stars from the customer
-  ratingToken String?       @unique // secret part of the rating link /r/<token>
+  id                String        @id @default(cuid())
+  launch27Id        String?       @unique // null = booked in the CRM (Convert to booking), not yet seen from Launch27
+  status            BookingStatus @default(ACTIVE)
+  amount            Decimal?      @db.Decimal(10, 2)
+  serviceDate       DateTime? // the day (UTC midnight of the Eastern date)
+  startMin          Int? // start time, minutes after midnight Eastern (e.g. 540 = 9:00 AM)
+  durationMin       Int?
+  teamId            String?
+  team              Team?         @relation(fields: [teamId], references: [id])
+  quoteId           String?       @unique
+  quote             Quote?        @relation(fields: [quoteId], references: [id])
+  address           String?
+  city              String?
+  state             String?
+  zip               String?
+  notes             String? // by staff
+  customerNotes     String?
+  frequency         String?
+  serviceType       String?
+  package           String?
+  extraHours        Decimal?      @db.Decimal(4, 1)
+  servicePrice      Decimal?      @db.Decimal(10, 2)
+  extrasAmount      Decimal?      @db.Decimal(10, 2)
+  discountCode      String?
+  discountAmount    Decimal?      @db.Decimal(10, 2)
+  adjustment        Decimal?      @db.Decimal(10, 2)
+  tip               Decimal?      @db.Decimal(10, 2)
+  paymentMethod     String?
+  requestedTeamId   String?
+  teamHasKey        Boolean       @default(false)
+  smsReminders      Boolean       @default(false)
+  createdBy         String? // "crm" when made on the New Booking page
+  rating            Int? // 1-5 stars from the customer
+  ratingToken       String?       @unique // secret part of the rating link /r/<token>
   ratingRequestedAt DateTime?
-  messages    Message[]
-  ratingComment String?
-  ratedAt     DateTime?
-  cancelledAt DateTime?
-  completedAt DateTime?
-  customerId  String?
-  customer    Customer?     @relation(fields: [customerId], references: [id])
-  leadId      String?
-  lead        Lead?         @relation(fields: [leadId], references: [id])
-  agentId     String?
-  agent       Agent?        @relation(fields: [agentId], references: [id])
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  messages          Message[]
+  ratingComment     String?
+  ratedAt           DateTime?
+  cancelledAt       DateTime?
+  completedAt       DateTime?
+  customerId        String?
+  customer          Customer?     @relation(fields: [customerId], references: [id])
+  leadId            String?
+  lead              Lead?         @relation(fields: [leadId], references: [id])
+  agentId           String?
+  agent             Agent?        @relation(fields: [agentId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   @@index([serviceDate])
   @@index([agentId, createdAt])
@@ -191,25 +191,25 @@ model WebhookEvent {
 
 /// A price quote written by an agent in the CRM and sent to the customer.
 model Quote {
-  id          String    @id @default(cuid())
+  id          String            @id @default(cuid())
   leadId      String
-  lead        Lead      @relation(fields: [leadId], references: [id])
+  lead        Lead              @relation(fields: [leadId], references: [id])
   agentId     String?
-  agent       Agent?    @relation(fields: [agentId], references: [id])
+  agent       Agent?            @relation(fields: [agentId], references: [id])
   service     String
   frequency   String
   bedrooms    Int?
   bathrooms   Int?
   serviceDate DateTime?
-  price       Decimal   @db.Decimal(10, 2)
+  price       Decimal           @db.Decimal(10, 2)
   notes       String?
-  token       String    @unique // secret part of the customer link /q/<token>
+  token       String            @unique // secret part of the customer link /q/<token>
   viewedAt    DateTime?
   acceptedAt  DateTime?
   messages    Message[]
   attachments QuoteAttachment[]
   booking     Booking?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime          @default(now())
 
   @@index([leadId])
   @@index([agentId, createdAt])
@@ -217,24 +217,27 @@ model Quote {
 
 /// Every email/SMS the CRM sends (or tried to send).
 model Message {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   leadId     String?
-  lead       Lead?    @relation(fields: [leadId], references: [id])
+  lead       Lead?     @relation(fields: [leadId], references: [id])
   bookingId  String?
-  booking    Booking? @relation(fields: [bookingId], references: [id])
+  booking    Booking?  @relation(fields: [bookingId], references: [id])
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   quoteId    String?
-  quote      Quote?   @relation(fields: [quoteId], references: [id])
+  quote      Quote?    @relation(fields: [quoteId], references: [id])
   channel    String // email | sms
-  direction  String   @default("out") // out | in (customer replied)
+  direction  String    @default("out") // out | in (customer replied)
   to         String
   subject    String?
   body       String
   status     String // sent | failed | test (no provider configured) | blocked
   providerId String?
   error      String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
 
   @@index([leadId, createdAt])
+  @@index([customerId, createdAt])
 }
 
 /// Cleaning team shown as a column/row on the scheduler.
@@ -298,7 +301,10 @@ model Customer {
   source     String    @default("crm") // crm | launch27
   launch27Id String?   @unique
   leadId     String?
+  smsConsent Boolean   @default(false)
+  smsOptOut  Boolean   @default(false)
   bookings   Booking[]
+  messages   Message[]
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 

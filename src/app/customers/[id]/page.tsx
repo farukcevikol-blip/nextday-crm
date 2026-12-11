@@ -104,6 +104,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
                 <a href={`/customers/${c.id}?edit=1`}>Edit Contact Info</a>
                 {c.leadId && <a href={`/quotes/new?lead=${c.leadId}`}>Send a Quote</a>}
                 <a href={`/bookings/new?customer=${c.id}`}>Create Booking</a>
+                <a href={`/customers/${c.id}/texts`}>Send a Text</a>
+                <a href={`/customers/${c.id}/emails`}>Send an Email</a>
               </div>
             </details>
           </div>
@@ -112,6 +114,10 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             <strong>{c.name ?? "–"}</strong>
             <div>{c.phone?.startsWith("+1") ? formatPhone(c.phone) : c.phone ?? ""}</div>
             <div style={{ wordBreak: "break-all" }}>{c.email ?? ""}</div>
+            <div className="cust-contact">
+              <a href={`/customers/${c.id}/texts`} className="bk-btn">💬 Text</a>
+              <a href={`/customers/${c.id}/emails`} className="bk-btn">✉️ Email</a>
+            </div>
             <div style={{ color: "var(--muted)", marginTop: 10 }}>Customer since {c.createdAt.getFullYear()}</div>
             {!c.active && <span className="badge LOST">Inactive</span>}
           </div>
