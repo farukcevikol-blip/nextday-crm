@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { callScope } from "@/lib/zoom";
 import { reprocessZoomEvents } from "@/lib/ingest";
+import { normalizeLaunch27Body } from "@/lib/launch27";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
   const { done } = await searchParams;
   const events = await prisma.webhookEvent.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const zoom = events.filter((e) => e.source === "zoom").flatMap(rows);
+  const l27 = await prisma.webhookEvent.findMany({ where: { source: "launch27" }, orderBy: { createdAt: "desc" }, take: 20 });
   const cols = ["time", "event", "user", "owner", "dir", "caller", "callee", "dur", "result", "handler", "operator", "crm"] as const;
   return (
     <>
@@ -54,7 +56,31 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
           <span style={{ marginLeft: 12, color: done.startsWith("Error") ? "red" : "green", fontSize: 18 }}>{done}</span>
         )}
       </form>
-      <h1>Zoom events (summary)</h1>
+      <h1>Launch27 events</h1>
+      <p style={{ color: "var(--muted)", marginTop: -8 }}>
+        "Created by" must match an agent's "Name in Launch27" (Agents page) for the booking to count for that agent.
+        If it doesn't match, the booking goes to the agent who handled the lead.
+      </p>
+      <table>
+        <thead>
+          <tr>{["Time", "Event", "Customer", "Created by", "Amount"].map((h) => <th key={h} style={{ textAlign: "left" }}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {l27.map((e) => {
+            const b = normalizeLaunch27Body(e.body, e.event) as Record<string, unknown>;
+            return (
+              <tr key={e.id}>
+                <td>{e.createdAt.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "short" })}</td>
+                <td>{e.event}</td>
+                <td>{String(b.customer_name ?? "")}</td>
+                <td><strong>{String(b.created_by ?? "–")}</strong></td>
+                <td>{b.amount != null ? `$${String(b.amount)}` : ""}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <h1 style={{ marginTop: 28 }}>Zoom events (summary)</h1>
       <table>
         <thead>
           <tr>{cols.map((c) => <th key={c} style={{ ...cell, textAlign: "left" }}>{c}</th>)}</tr>
