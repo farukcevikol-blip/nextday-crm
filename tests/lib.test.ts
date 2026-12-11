@@ -372,3 +372,40 @@ describe("customers csv", () => {
     expect(parseCsv(csv)).toEqual([["a", "b"], ['x "y"', "1,2"]]);
   });
 });
+
+import { computeTeamKpis } from "../src/lib/teamKpi";
+
+describe("team kpis", () => {
+  it("counts jobs, ratings and recurring customers earned / cancelled", () => {
+    const d = (s: string) => new Date(`${s}T00:00:00Z`);
+    const base = { teamId: "t1", amount: 100, rating: null, cancelledAt: null, createdAt: d("2026-12-01"), serviceDate: d("2026-12-05"), frequency: "One Time", status: "ACTIVE" as const };
+    const k = computeTeamKpis(["t1"], [
+      { ...base, customerKey: "a", rating: 5 },
+      { ...base, customerKey: "b", rating: 3, frequency: "Weekly" },
+      { ...base, customerKey: "b", frequency: "Weekly", serviceDate: d("2026-12-12") },
+      { ...base, customerKey: "c", frequency: "Biweekly", status: "CANCELLED", cancelledAt: d("2026-12-06") },
+      { ...base, customerKey: "z", teamId: "t2" },
+    ], d("2026-12-01"), d("2026-12-31"))[0];
+    expect(k.jobs).toBe(3);
+    expect(k.revenue).toBe(300);
+    expect(k.avgRating).toBe(4);
+    expect(k.fiveStars).toBe(1);
+    expect(k.lowRatings).toBe(1);
+    expect(k.recurringEarned).toBe(1);
+    expect(k.recurringCancelled).toBe(1);
+    expect(k.netRecurring).toBe(0);
+    expect(k.cancelledJobs).toBe(1);
+  });
+});
+
+import { ratingEmail } from "../src/lib/ratingRequest";
+
+describe("rating email", () => {
+  it("has five star links to the rating page", () => {
+    const m = ratingEmail({ name: "Jane Doe", teamName: "Saili", date: "2026-12-12", link: "https://x/r/abc" });
+    expect(m.subject).toContain("Saturday, December 12");
+    for (const n of [1, 2, 3, 4, 5]) expect(m.html).toContain(`https://x/r/abc?stars=${n}`);
+    expect(m.text).toContain("https://x/r/abc");
+    expect(m.html).toContain("Hi Jane");
+  });
+});

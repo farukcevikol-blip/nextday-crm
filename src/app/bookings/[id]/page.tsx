@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { cancelBooking } from "@/lib/bookings";
+import { cancelBooking, completeBooking, rateBooking } from "@/lib/bookings";
 import { dateToDay, label, minutesLabel } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
 
@@ -34,6 +34,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
       <h1>
         Booking · {who?.name ?? "Customer"}{" "}
         {b.status === "CANCELLED" && <span className="badge LOST">Cancelled</span>}
+        {b.status === "COMPLETED" && <span className="badge BOOKED">Completed</span>}
       </h1>
       <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
         <table className="card" style={{ maxWidth: 640, flex: 1 }}>
@@ -57,6 +58,27 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           </div>
           {day && <a href={`/scheduler?view=day&date=${day}`} className="bk-btn back">Open scheduler</a>}
           {b.quoteId && <a href={`/quotes/${b.quoteId}`} className="bk-btn back">Open quote</a>}
+          {b.status === "ACTIVE" && (
+            <form action={completeBooking}>
+              <input type="hidden" name="id" value={b.id} />
+              <button className="bk-btn" style={{ width: "100%", background: "var(--brand)" }}>Mark as completed</button>
+            </form>
+          )}
+          {b.status !== "CANCELLED" && (
+            <form action={rateBooking} className="card" style={{ margin: 0 }}>
+              <input type="hidden" name="id" value={b.id} />
+              <div style={{ fontWeight: 600, marginBottom: 8 }}>Customer rating {b.rating ? <span className="stars">{"★".repeat(b.rating)}{"☆".repeat(5 - b.rating)}</span> : null}</div>
+              <div className="star-pick">
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <label key={n} title={`${n} star${n > 1 ? "s" : ""}`}>
+                    <input type="radio" name="rating" value={n} defaultChecked={b.rating === n} required />★
+                  </label>
+                ))}
+              </div>
+              <textarea name="ratingComment" rows={2} placeholder="Customer feedback (optional)" defaultValue={b.ratingComment ?? ""} style={{ width: "100%", boxSizing: "border-box", marginTop: 8 }} />
+              <button style={{ marginTop: 8, width: "100%" }}>Save rating</button>
+            </form>
+          )}
           {b.status !== "CANCELLED" && (
             <form action={cancelBooking}>
               <input type="hidden" name="id" value={b.id} />

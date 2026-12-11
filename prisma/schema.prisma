@@ -136,6 +136,14 @@ model Booking {
   teamHasKey  Boolean       @default(false)
   smsReminders Boolean      @default(false)
   createdBy   String? // "crm" when made on the New Booking page
+  rating      Int? // 1-5 stars from the customer
+  ratingToken String?       @unique // secret part of the rating link /r/<token>
+  ratingRequestedAt DateTime?
+  messages    Message[]
+  ratingComment String?
+  ratedAt     DateTime?
+  cancelledAt DateTime?
+  completedAt DateTime?
   customerId  String?
   customer    Customer?     @relation(fields: [customerId], references: [id])
   leadId      String?
@@ -209,8 +217,10 @@ model Quote {
 /// Every email/SMS the CRM sends (or tried to send).
 model Message {
   id         String   @id @default(cuid())
-  leadId     String
-  lead       Lead     @relation(fields: [leadId], references: [id])
+  leadId     String?
+  lead       Lead?    @relation(fields: [leadId], references: [id])
+  bookingId  String?
+  booking    Booking? @relation(fields: [bookingId], references: [id])
   quoteId    String?
   quote      Quote?   @relation(fields: [quoteId], references: [id])
   channel    String // email | sms

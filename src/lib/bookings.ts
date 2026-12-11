@@ -6,6 +6,7 @@ import { dayToDate, isDate } from "@/lib/calendar";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
 import { bookingTotals } from "@/lib/bookingOptions";
 import { ensureCustomer } from "@/lib/customerLink";
+import { requestRating } from "@/lib/ratingRequest";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 const dec = (f: FormData, k: string) => {
@@ -134,7 +135,26 @@ export async function createBooking(form: FormData) {
 /** Staff: cancel a booking made in the CRM. */
 export async function cancelBooking(form: FormData) {
   const id = String(form.get("id") ?? "");
-  await prisma.booking.update({ where: { id }, data: { status: "CANCELLED" } });
+  await prisma.booking.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
   for (const p of ["/quotes", "/scheduler", "/"]) revalidatePath(p);
+  redirect(`/bookings/${id}`);
+}
+
+/** Staff: the cleaning is done. */
+export async function completeBooking(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  await prisma.booking.update({ where: { id }, data: { status: "COMPLETED", completedAt: new Date() } });
+  await requestRating(id); // "How was your cleaning?" email
+  for (const p of ["/bookings", "/teams/performance", "/scheduler"]) revalidatePath(p);
+  redirect(`/bookings/${id}`);
+}
+
+/** Staff: save the customer's rating (1-5 stars) for this cleaning. */
+export async function rateBooking(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const rating = Number(form.get("rating"));
+  if (!(rating >= 1 && rating <= 5)) redirect(`/bookings/${id}`);
+  await prisma.booking.update({ where: { id }, data: { rating: Math.round(rating), ratingComment: str(form, "ratingComment"), ratedAt: new Date() } });
+  revalidatePath("/teams/performance");
   redirect(`/bookings/${id}`);
 }

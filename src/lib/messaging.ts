@@ -56,7 +56,7 @@ async function twilioSms(to: string, body: string): Promise<Result> {
   return res.ok ? { status: "sent", providerId: data.sid } : { status: "failed", error: data.message ?? `HTTP ${res.status}` };
 }
 
-export async function sendEmail(opts: { leadId: string; quoteId?: string; to: string; subject: string; html: string; text: string }) {
+export async function sendEmail(opts: { leadId?: string | null; quoteId?: string; bookingId?: string; to: string; subject: string; html: string; text: string }) {
   let r: Result;
   try {
     r = await resendEmail(opts.to, opts.subject, opts.html, opts.text);
@@ -64,7 +64,7 @@ export async function sendEmail(opts: { leadId: string; quoteId?: string; to: st
     r = { status: "failed", error: String(e) };
   }
   return prisma.message.create({
-    data: { leadId: opts.leadId, quoteId: opts.quoteId, channel: "email", to: opts.to, subject: opts.subject, body: opts.text, status: r.status, providerId: r.providerId, error: r.error },
+    data: { leadId: opts.leadId ?? null, quoteId: opts.quoteId, bookingId: opts.bookingId, channel: "email", to: opts.to, subject: opts.subject, body: opts.text, status: r.status, providerId: r.providerId, error: r.error },
   });
 }
 

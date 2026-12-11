@@ -79,6 +79,10 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1>Teams</h1>
+      <div className="pills">
+        <a href="/teams/performance">Performance</a>
+        <a href="/teams" className="active">Manage teams</a>
+      </div>
       {error === "duplicate" && <p style={{ color: "var(--danger)" }}>A team with that name already exists.</p>}
       <p style={{ color: "var(--muted)", maxWidth: 720, marginTop: -8 }}>
         Each team is a column on the Scheduler. Order controls the column order. Inactive teams are hidden from the Scheduler.

@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { requestRating } from "./ratingRequest";
 import { normalizeName } from "./phone";
 import type { ParsedCall, ParsedRecording } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
@@ -216,12 +217,20 @@ export async function ingestLaunch27Event(e: Launch27Event) {
       return;
     }
     case "booking_cancelled":
-    case "booking_completed":
+    case "booking_completed": {
       await prisma.booking.updateMany({
         where: { launch27Id: e.id },
-        data: { status: e.event === "booking_cancelled" ? "CANCELLED" : "COMPLETED" },
+        data:
+          e.event === "booking_cancelled"
+            ? { status: "CANCELLED", cancelledAt: new Date() }
+            : { status: "COMPLETED", completedAt: new Date() },
       });
+      if (e.event === "booking_completed") {
+        const b = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
+        if (b) await requestRating(b.id); // "How was your cleaning?" email
+      }
       return;
+    }
   }
 }
 
