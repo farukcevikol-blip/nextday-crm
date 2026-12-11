@@ -92,8 +92,8 @@ export default async function TeamsPage({ searchParams }: { searchParams: Promis
               <form id={f} action={saveTeam} style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input type="hidden" name="id" value={t.id} />
                 <input type="color" name="color" defaultValue={t.color} style={{ width: 40, height: 36, padding: 2 }} title="Color" />
-                <input name="name" defaultValue={t.name} required style={{ flex: 1, fontWeight: 600 }} />
-                <input name="sortOrder" type="number" defaultValue={t.sortOrder} title="Order" style={{ width: 64 }} />
+                <input name="name" defaultValue={t.name} required style={{ flex: 1, minWidth: 0, fontWeight: 600 }} />
+                <input name="sortOrder" type="number" defaultValue={t.sortOrder} title="Order" style={{ width: 56, flex: "none", minWidth: 0 }} />
               </form>
               <div style={{ display: "flex", gap: 8, margin: "10px 0 14px" }}>
                 <button form={f} type="submit">Save</button>
