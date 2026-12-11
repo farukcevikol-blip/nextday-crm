@@ -167,12 +167,12 @@ export async function ingestLaunch27Event(e: Launch27Event) {
 
   switch (e.event) {
     case "quote_created":
-      // A quote without a booking starts the follow-up stage.
+      // A quote marks the lead as quoted; follow-up stages are set by agents / the sequence.
       if (lead.status === "NEW" || lead.status === "QUOTED") {
         await prisma.lead.update({
           where: { id: lead.id },
           data: {
-            status: "FOLLOW_UP",
+            status: "QUOTED",
             launch27QuoteId: e.id,
             quotedPrice: e.amount ?? undefined,
             serviceType: e.service ?? undefined,

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { statusLabel } from "@/lib/leadStatus";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function QuotesPage() {
               <td style={cell}>{status(q.messages, "email")}</td>
               <td style={cell}>{status(q.messages, "sms")}</td>
               <td style={cell}>{q.acceptedAt ? "✅ approved" : q.viewedAt ? "👀 opened" : "–"}</td>
-              <td style={cell}><span className={`badge ${q.lead.status}`}>{q.lead.status.replace("_", " ")}</span></td>
+              <td style={cell}><span className={`badge ${q.lead.status}`}>{statusLabel(q.lead.status)}</span></td>
             </tr>
           ))}
         </tbody>

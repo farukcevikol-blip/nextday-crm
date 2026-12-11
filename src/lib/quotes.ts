@@ -66,7 +66,7 @@ export async function createQuote(form: FormData) {
       email: emailFree ? email : undefined,
       source: lead.source === "OTHER" ? source : undefined,
       agentId: lead.agentId ?? agentId,
-      status: ["NEW", "FOLLOW_UP", "NURTURE"].includes(lead.status) ? "QUOTED" : undefined,
+      status: lead.status === "NEW" || lead.status === "LOST" ? "QUOTED" : undefined,
       quotedPrice: price,
       serviceType: service,
       smsConsent: smsConsent || undefined,

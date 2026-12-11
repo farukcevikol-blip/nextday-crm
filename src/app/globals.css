@@ -60,11 +60,13 @@ p { line-height: 1.5; }
 .pills a.active { background: var(--brand); border-color: var(--brand); color: #fff; }
 .pills a:hover { text-decoration: none; }
 .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #f2f4f7; color: #344054; white-space: nowrap; }
-.badge.NEW { background: #eff8ff; color: #175cd3; }
-.badge.QUOTED { background: #fef6ee; color: #b93815; }
-.badge.FOLLOW_UP { background: #fffaeb; color: #b54708; }
-.badge.BOOKED { background: #ecfdf3; color: #067647; }
-.badge.LOST { background: #fef3f2; color: #b42318; }
+.status-select.NEW, .badge.NEW { background: #eff8ff; color: #175cd3; }
+.status-select.QUOTED, .badge.QUOTED { background: #fef6ee; color: #b93815; }
+.badge.FOLLOW_UP, .badge.FOLLOW_UP_1, .status-select.FOLLOW_UP_1 { background: #fffaeb; color: #b54708; }
+.badge.FOLLOW_UP_2, .status-select.FOLLOW_UP_2 { background: #fef0c7; color: #93370d; }
+.badge.FOLLOW_UP_3, .status-select.FOLLOW_UP_3 { background: #fedf89; color: #7a2e0e; }
+.status-select.BOOKED, .badge.BOOKED { background: #ecfdf3; color: #067647; }
+.status-select.LOST, .badge.LOST { background: #fef3f2; color: #b42318; }
 .badge.NURTURE { background: #f4f3ff; color: #5925dc; }
 
 /* Forms */
@@ -103,3 +105,4 @@ audio { vertical-align: middle; }
 .sched-wrap { overflow: auto; max-height: calc(100vh - 170px); border-radius: var(--radius); }
 .sched-wrap table.sched { overflow: visible !important; }
 input[type=color] { flex: none; width: 40px; min-width: 40px; height: 36px; padding: 3px; cursor: pointer; }
+select.status-select[name] { border: 0; border-radius: 999px; padding: 4px 26px 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; appearance: none; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 13px) 55%, calc(100% - 9px) 55%; background-size: 4px 4px; background-repeat: no-repeat; }

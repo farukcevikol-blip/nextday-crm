@@ -19,10 +19,13 @@ enum LeadSource {
 enum LeadStatus {
   NEW
   QUOTED
-  FOLLOW_UP
+  FOLLOW_UP // legacy, migrated to FOLLOW_UP_1
+  FOLLOW_UP_1
+  FOLLOW_UP_2
+  FOLLOW_UP_3
   BOOKED
   LOST
-  NURTURE
+  NURTURE // legacy, not offered in the UI
 }
 
 enum BookingStatus {

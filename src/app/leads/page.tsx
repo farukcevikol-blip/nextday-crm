@@ -1,15 +1,16 @@
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import type { LeadStatus } from "@prisma/client";
+import { LEAD_STATUSES, isLeadStatus } from "@/lib/leadStatus";
+import { StatusSelect } from "@/components/StatusSelect";
 
 export const dynamic = "force-dynamic";
 
-const STATUSES: LeadStatus[] = ["NEW", "QUOTED", "FOLLOW_UP", "BOOKED", "LOST", "NURTURE"];
 const cell = {};
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const s = (await searchParams).status as LeadStatus | undefined;
-  const status = s && STATUSES.includes(s) ? s : undefined;
+  const status: LeadStatus | undefined = s && isLeadStatus(s) ? s : undefined;
   const leads = await prisma.lead.findMany({
     where: status ? { status } : {},
     include: {
@@ -31,8 +32,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       <h1>Leads</h1>
       <div className="pills">
         <a href="/leads" className={!status ? "active" : ""}>All</a>
-        {STATUSES.map((x) => (
-          <a key={x} href={`/leads?status=${x}`} className={status === x ? "active" : ""}>{x.replace("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</a>
+        {LEAD_STATUSES.map((x) => (
+          <a key={x.value} href={`/leads?status=${x.value}`} className={status === x.value ? "active" : ""}>{x.label}</a>
         ))}
       </div>
       <table>
@@ -49,7 +50,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 {l.email && <div style={{ color: "var(--muted)", fontSize: 12 }}>{l.email}</div>}
               </td>
               <td style={cell}>{l.source}</td>
-              <td style={cell}><span className={`badge ${l.status}`}>{l.status.replace("_", " ")}</span></td>
+              <td style={cell}><StatusSelect key={l.status} id={l.id} status={l.status} /></td>
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
               <td style={cell}>{l.agent?.name ?? "–"}</td>
               <td style={cell}>{l._count.calls}</td>
