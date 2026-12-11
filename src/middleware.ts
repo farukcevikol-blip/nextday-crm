@@ -9,7 +9,7 @@ export async function middleware(req: NextRequest) {
   // Webhooks, cron jobs (own secret), the customer pages (/q/<token> quotes, /r/<token> ratings) and the login page are public.
   if (
     path.startsWith("/api/webhooks/") || path.startsWith("/q/") || path.startsWith("/r/") || path.startsWith("/api/cron/") ||
-    path === "/login" || path === "/api/login"
+    path === "/login" || path === "/api/login" || path.startsWith("/legal/")
   ) return NextResponse.next();
   const user = process.env.ADMIN_USER;
   const pass = process.env.ADMIN_PASSWORD;
