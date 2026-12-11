@@ -21,7 +21,7 @@ function schedule(callId: string) {
   }
 }
 
-export async function holdDirectCall(call: ParsedCall, agentId: string) {
+export async function holdDirectCall(call: ParsedCall, agentId: string, now = true) {
   const callId = call.callId ?? call.zoomCallId;
   const row = await prisma.zoomPending.findUnique({ where: { callId } });
   const legs = ((row?.calls ?? []) as unknown as ParsedCall[]).filter((l) => l.zoomCallId !== call.zoomCallId);
@@ -30,10 +30,10 @@ export async function holdDirectCall(call: ParsedCall, agentId: string) {
     update: { calls: asJson([...legs, call]), agentId: row?.agentId ?? agentId },
     create: { callId, calls: asJson([call]), agentId },
   });
-  if (!row || row.status === "waiting") schedule(callId);
+  if (now && (!row || row.status === "waiting")) schedule(callId);
 }
 
-export async function holdDirectRecording(r: ParsedRecording) {
+export async function holdDirectRecording(r: ParsedRecording, now = true) {
   const callId = r.zoomCallId!;
   const row = await prisma.zoomPending.findUnique({ where: { callId } });
   if (row && row.status !== "waiting") {
@@ -42,7 +42,7 @@ export async function holdDirectRecording(r: ParsedRecording) {
     return;
   }
   await prisma.zoomPending.upsert({ where: { callId }, update: { recording: asJson(r) }, create: { callId, recording: asJson(r) } });
-  schedule(callId);
+  if (now) schedule(callId);
 }
 
 /** Store the held legs and recording as Next Day calls. */
@@ -90,4 +90,34 @@ export async function retryDirectCalls(limit = 20) {
     .slice(0, limit);
   for (const r of rows) await resolveDirectCall(r.callId);
   return rows.length;
+}
+
+/**
+ * Look through stored Zoom webhooks (last `days`) for agents' direct-line calls, without touching
+ * existing CRM calls or leads, then transcribe up to `limit` of them.
+ */
+export async function backfillDirectCalls(days = 7, limit = 15) {
+  const { parseZoomCallEvent, parseZoomRecordingEvent, ZOOM_CALL_EVENTS, ZOOM_RECORDING_EVENTS } = await import("./zoom");
+  const { findZoomAgent } = await import("./ingest");
+  const events = await prisma.webhookEvent.findMany({
+    where: { source: "zoom", createdAt: { gte: new Date(Date.now() - days * 864e5) } },
+    orderBy: { createdAt: "asc" },
+  });
+  for (const e of events) {
+    if (!e.event || !ZOOM_CALL_EVENTS.has(e.event)) continue;
+    for (const c of parseZoomCallEvent(e.body as Record<string, unknown>)) {
+      if (c.scope !== "other" || !c.answered || !c.customerNumber) continue;
+      const agent = await findZoomAgent(c);
+      if (agent) await holdDirectCall(c, agent.id, false);
+    }
+  }
+  for (const e of events) {
+    if (!e.event || !ZOOM_RECORDING_EVENTS.has(e.event)) continue;
+    for (const r of parseZoomRecordingEvent(e.body as Record<string, unknown>)) {
+      if (!r.zoomCallId || r.ownerType === "callQueue") continue;
+      if (await prisma.call.count({ where: { callId: r.zoomCallId } })) continue;
+      if (await prisma.zoomPending.count({ where: { callId: r.zoomCallId } })) await holdDirectRecording(r, false);
+    }
+  }
+  return retryDirectCalls(limit);
 }

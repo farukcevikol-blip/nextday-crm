@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { callScope } from "@/lib/zoom";
 import { reprocessZoomEvents } from "@/lib/ingest";
-import { retryDirectCalls } from "@/lib/directCalls";
+import { backfillDirectCalls, retryDirectCalls } from "@/lib/directCalls";
 import { normalizeLaunch27Body } from "@/lib/launch27";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +49,14 @@ async function retryDirect() {
   redirect(`/debug?done=${encodeURIComponent(`Checked ${n} direct-line calls`)}`);
 }
 
+async function backfillDirect() {
+  "use server";
+  const n = await backfillDirectCalls();
+  redirect(`/debug?done=${encodeURIComponent(`Checked ${n} past direct-line calls (last 7 days)`)}`);
+}
+
+export const maxDuration = 300;
+
 export default async function DebugPage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
   const { done } = await searchParams;
   const events = await prisma.webhookEvent.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
@@ -72,7 +80,10 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         {" "}{direct.map((d) => `${d.status}: ${d._count._all}`).join(" · ") || "None yet."}
         {directErr?.error ? ` · Last problem: ${directErr.error}` : ""}
       </p>
-      <form action={retryDirect} style={{ marginBottom: 8 }}><button type="submit">Check waiting calls again</button></form>
+      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <form action={retryDirect}><button type="submit">Check waiting calls again</button></form>
+        <form action={backfillDirect}><button type="submit">Find past direct-line calls (7 days)</button></form>
+      </div>
       {matched.length > 0 && (
         <table style={{ marginBottom: 24 }}>
           <tbody>{matched.map((m) => <tr key={m.callId}><td style={{ whiteSpace: "nowrap" }}>{m.updatedAt.toLocaleString("en-US", { timeZone: "America/New_York" })}</td><td>{m.snippet}</td></tr>)}</tbody>
