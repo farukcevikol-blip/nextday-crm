@@ -69,7 +69,7 @@ export function quoteEmail(q: QuoteView): { subject: string; html: string; text:
   const ctaUrl = q.link ?? COMPANY.bookingUrl;
   const ctaLabel = q.link ? "View &amp; approve quote" : "Book now";
   const cta = ctaUrl
-    ? `<p><a href="${esc(ctaUrl)}" style="background:#1a73e8;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;display:inline-block">${ctaLabel}</a></p>`
+    ? `<p><a href="${esc(ctaUrl)}" style="background:#00a758;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;display:inline-block">${ctaLabel}</a></p>`
     : "";
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222;max-width:560px">
 <p>Hi ${esc(firstName(q.customerName))},</p>

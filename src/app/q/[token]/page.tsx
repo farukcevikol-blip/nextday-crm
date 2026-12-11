@@ -35,11 +35,11 @@ export default async function CustomerQuote({
   return (
     <div style={{ position: "fixed", inset: 0, overflow: "auto", background: "#f5f6f8", zIndex: 10 }}>
       <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 16px", fontFamily: "system-ui, sans-serif", color: "#1d1d1f" }}>
-        <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 16 }}>✨ {COMPANY.name}</div>
+        <img src="/logo.webp" alt={COMPANY.name} style={{ width: 170, height: "auto", display: "block", margin: "4px 0 20px" }} />
         <div style={card}>
           <div style={{ color: "#666" }}>Quote for {q.lead.name ?? "you"}</div>
           <div style={{ fontSize: 40, fontWeight: 700, margin: "8px 0 16px" }}>{money(Number(q.price))}</div>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table className="plain" style={{ width: "100%", borderCollapse: "collapse" }}>
             <tbody>
               {rows.map(([k, v]) => (
                 <tr key={k}>
@@ -61,7 +61,7 @@ export default async function CustomerQuote({
               <input type="hidden" name="token" value={token} />
               <button
                 type="submit"
-                style={{ width: "100%", padding: 16, fontSize: 18, fontWeight: 700, color: "#fff", background: "#1a73e8", border: 0, borderRadius: 10, cursor: "pointer" }}
+                style={{ width: "100%", padding: 16, fontSize: 18, fontWeight: 700, color: "#fff", background: "#00a758", border: 0, borderRadius: 10, cursor: "pointer" }}
               >
                 Approve quote
               </button>

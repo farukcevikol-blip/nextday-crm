@@ -10,13 +10,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <div className="shell">
           <aside className="sidebar">
-            <div className="logo">
-              <div className="logo-mark">ND</div>
-              <div className="logo-name">
-                Next Day Cleaning
-                <small>CRM</small>
-              </div>
-            </div>
+            <a href="/" className="logo">
+              <img src="/logo.webp" alt="Nextday Cleaning" />
+              <small>CRM</small>
+            </a>
             <a href="/quotes/new" className="new-btn">＋ New Quote</a>
             <Nav />
           </aside>
