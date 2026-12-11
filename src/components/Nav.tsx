@@ -21,7 +21,6 @@ const LINKS: { href: string; label: string; icon: ReactNode }[] = [
 const BOOKING_SUB = [
   { href: "/bookings", label: "Active Bookings" },
   { href: "/bookings?view=cancelled", label: "Cancelled Bookings" },
-  { href: "/quotes", label: "Quote Inquiries" },
   { href: "/bookings/export", label: "Download CSV" },
 ];
 
