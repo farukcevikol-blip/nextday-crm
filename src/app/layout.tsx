@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Nav } from "@/components/Nav";
 import "./globals.css";
 
@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </a>
             <a href="/quotes/new" className="new-btn">＋ New Quote</a>
             <a href="/bookings/new" className="new-btn">＋ New Booking</a>
-            <Nav />
+            <Suspense><Nav /></Suspense>
           </aside>
           <main className="content">{children}</main>
         </div>

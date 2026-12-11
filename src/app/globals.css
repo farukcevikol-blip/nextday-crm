@@ -172,3 +172,7 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .tag button { background: none; border: 0; color: #fff; padding: 0; cursor: pointer; font-size: 15px; line-height: 1; }
 .cust-side .card { box-shadow: none; padding: 10px 0; border: 0; }
 @media (max-width: 900px) { .cust { grid-template-columns: 1fr; } }
+.nav a.sub { padding: 7px 12px 7px 46px; font-size: 14px; font-weight: 500; }
+.count-pill { background: #1d2939; color: #8fd14f; border-radius: 999px; padding: 2px 16px; font-size: 26px; }
+.content table.bookings-list td { vertical-align: top; padding-top: 14px; padding-bottom: 14px; }
+.team-dot { display: inline-grid; place-items: center; width: 22px; height: 22px; color: #fff; font-size: 10px; margin-right: 6px; vertical-align: middle; border-radius: 4px; }
