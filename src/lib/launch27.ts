@@ -12,7 +12,11 @@ export const Launch27EventSchema = z.object({
   customer_name: z.string().optional().nullable(),
   customer_email: z.string().optional().nullable(),
   customer_phone: z.string().optional().nullable(),
-  amount: z.coerce.number().optional().nullable(),
+  // Launch27 sends money as text like "$222.22" or "1,050.00".
+  amount: z.preprocess(
+    (v) => (typeof v === "string" ? (v.replace(/[^0-9.\-]/g, "") || null) : v),
+    z.coerce.number().optional().nullable(),
+  ),
   service: z.string().optional().nullable(),
   service_date: z.string().optional().nullable(),
   created_by: z.string().optional().nullable(), // agent name as Launch27 shows it

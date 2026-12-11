@@ -244,3 +244,10 @@ describe("call scope (Next Day new customers only)", () => {
     expect(callScope({ caller_did_number: "+17035594555" }, "outbound")).toBe("other");
   });
 });
+
+describe("launch27 money", () => {
+  it("parses $-formatted totals", () => {
+    const r = parseLaunch27Event({ event: "quote_created", id: "q1", amount: "$1,222.50" });
+    expect(r.ok && r.event.amount).toBe(1222.5);
+  });
+});
