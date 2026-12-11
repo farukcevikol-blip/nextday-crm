@@ -189,7 +189,9 @@ export async function ingestLaunch27Event(e: Launch27Event) {
           amount: e.amount ?? null,
           serviceDate: e.service_date ? new Date(e.service_date) : null,
           leadId: lead.id,
-          agentId: agent?.id ?? null,
+          // Launch27 "created by" is often the office login, not the agent: fall back to the
+          // agent who handled the lead (answered the call / sent the quote).
+          agentId: agent?.id ?? lead.agentId ?? known?.agentId ?? null,
         },
       });
       // Booking stops the follow-up sequence (Phase 2 reads lead.status).
