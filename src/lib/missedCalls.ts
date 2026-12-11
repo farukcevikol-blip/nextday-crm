@@ -1,0 +1,76 @@
+import { normalizePhone } from "./phone";
+import { todayEastern } from "./calendar";
+
+export type CallRow = {
+  zoomCallId: string;
+  callId: string | null;
+  answered: boolean;
+  direction: string;
+  fromNumber: string | null;
+  toNumber: string | null;
+  startedAt: Date;
+  leadId: string | null;
+};
+
+export type MissedCall = {
+  key: string;
+  startedAt: Date;
+  day: string; // YYYY-MM-DD, Eastern time
+  fromNumber: string | null;
+  leadId: string | null;
+  /** First later contact with the same number: an outbound call or an answered inbound call. */
+  calledBackAt: Date | null;
+};
+
+/**
+ * A queue call rings every agent, so Zoom sends one row per agent leg. Legs that share a call_id are one call;
+ * the call is missed when it is inbound and no leg was answered.
+ */
+export function missedCalls(calls: CallRow[]): MissedCall[] {
+  const groups = new Map<string, CallRow[]>();
+  for (const c of calls) {
+    if (c.direction !== "inbound") continue;
+    const k = c.callId ?? c.zoomCallId;
+    groups.set(k, [...(groups.get(k) ?? []), c]);
+  }
+  // Contacts that count as handling the caller later.
+  const contacts = calls
+    .filter((c) => c.direction === "outbound" || c.answered)
+    .map((c) => ({ phone: normalizePhone(c.direction === "outbound" ? c.toNumber : c.fromNumber), at: c.startedAt }))
+    .filter((c) => c.phone)
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  const out: MissedCall[] = [];
+  for (const [key, legs] of groups) {
+    if (legs.some((l) => l.answered)) continue;
+    const startedAt = new Date(Math.min(...legs.map((l) => l.startedAt.getTime())));
+    const fromNumber = legs.find((l) => l.fromNumber)?.fromNumber ?? null;
+    const phone = normalizePhone(fromNumber);
+    const back = phone ? contacts.find((c) => c.phone === phone && c.at > startedAt) : undefined;
+    out.push({
+      key,
+      startedAt,
+      day: todayEastern(startedAt),
+      fromNumber,
+      leadId: legs.find((l) => l.leadId)?.leadId ?? null,
+      calledBackAt: back?.at ?? null,
+    });
+  }
+  return out.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+}
+
+export type MissedDay = { day: string; missed: number; callers: number; notCalledBack: number };
+
+/** Missed calls per Eastern day, newest first. Callers = distinct numbers. */
+export function missedByDay(missed: MissedCall[]): MissedDay[] {
+  const days = new Map<string, MissedCall[]>();
+  for (const m of missed) days.set(m.day, [...(days.get(m.day) ?? []), m]);
+  return [...days.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([day, list]) => ({
+      day,
+      missed: list.length,
+      callers: new Set(list.map((m) => normalizePhone(m.fromNumber) ?? m.key)).size,
+      notCalledBack: list.filter((m) => !m.calledBackAt).length,
+    }));
+}

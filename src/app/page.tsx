@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db";
 import { computeAgentKpis, conversionBySource } from "@/lib/kpi";
+import { missedByDay, missedCalls } from "@/lib/missedCalls";
+import { label } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +13,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const days = Math.min(Math.max(Number((await searchParams).days ?? 7) || 7, 1), 365);
   const since = new Date(Date.now() - days * 864e5);
 
-  const [agents, calls, leads, bookings, texts] = await Promise.all([
+  const [agents, calls, leads, bookings, texts, allCalls] = await Promise.all([
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     // Missed queue rings are not counted as an agent's calls; outbound attempts are.
     prisma.call.findMany({ where: { startedAt: { gte: since }, OR: [{ answered: true }, { direction: "outbound" }] } }),
@@ -23,7 +25,11 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since }, leadId: { not: null } },
       select: { quote: { select: { agentId: true } }, lead: { select: { agentId: true } } },
     }),
+    // Every leg, to find inbound calls that no agent answered (missed calls).
+    prisma.call.findMany({ where: { startedAt: { gte: since } } }),
   ]);
+  const missed = missedCalls(allCalls);
+  const missedDays = missedByDay(missed);
   // One shared login, so a text counts for the agent of its quote, else the lead's agent.
   const textsBy = new Map<string, number>();
   for (const t of texts) {
@@ -53,8 +59,34 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="stat"><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></div>
         <div className="stat"><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></div>
         <div className="stat"><div className="label">Answered + outbound calls</div><div className="value">{calls.length}</div></div>
+        <a href={`/calls/missed?days=${days}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
         <div className="stat"><div className="label">Texts sent</div><div className="value">{texts.length}</div></div>
       </div>
+      <h2>Missed calls per day</h2>
+      {missedDays.length === 0 ? (
+        <p className="muted-s">No missed calls in this period.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th style={{ textAlign: "left" }}>Day</th>
+              <th style={cell}>Missed calls</th>
+              <th style={cell}>Different callers</th>
+              <th style={cell}>Not called back</th>
+            </tr>
+          </thead>
+          <tbody>
+            {missedDays.map((d) => (
+              <tr key={d.day}>
+                <td><a href={`/calls/missed?day=${d.day}`} className="num-link">{label(d.day, { weekday: "short", month: "short", day: "numeric" })}</a></td>
+                <td style={cell}><strong>{d.missed}</strong></td>
+                <td style={cell}>{d.callers}</td>
+                <td style={{ ...cell, color: d.notCalledBack ? "#c62828" : undefined }}>{d.notCalledBack}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <h2>Agent performance</h2>
       <table>
         <thead>

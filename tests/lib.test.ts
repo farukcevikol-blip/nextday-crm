@@ -439,3 +439,32 @@ describe("recurring forecast", () => {
     expect(forecastDates("2026-01-06", 2, "2026-12-21", "2027-01-04")).toEqual(["2026-12-22"]);
   });
 });
+
+import { missedCalls, missedByDay } from "../src/lib/missedCalls";
+
+describe("missed calls", () => {
+  const row = (o: Partial<import("../src/lib/missedCalls").CallRow>) => ({
+    zoomCallId: Math.random().toString(), callId: null, answered: false, direction: "inbound",
+    fromNumber: "+12025550101", toNumber: null, startedAt: new Date("2026-12-10T15:00:00Z"), leadId: null, ...o,
+  });
+  it("groups queue legs and counts a call as missed only when no leg answered", () => {
+    const calls = [
+      row({ callId: "a" }), row({ callId: "a" }), // missed, 2 legs
+      row({ callId: "b", fromNumber: "+12025550102" }), row({ callId: "b", answered: true, fromNumber: "+12025550102" }), // answered
+      row({ callId: "c", fromNumber: "+12025550103", startedAt: new Date("2026-12-11T03:00:00Z") }), // 10pm ET on Dec 10
+    ];
+    const m = missedCalls(calls);
+    expect(m.map((x) => x.key).sort()).toEqual(["a", "c"]);
+    expect(m.every((x) => x.day === "2026-12-10")).toBe(true);
+  });
+  it("marks a missed call as called back after a later outbound call to that number", () => {
+    const calls = [
+      row({ callId: "a" }),
+      row({ callId: "o", direction: "outbound", fromNumber: "+12026157744", toNumber: "(202) 555-0101", startedAt: new Date("2026-12-10T15:10:00Z") }),
+      row({ callId: "d", fromNumber: "+12025550199" }),
+    ];
+    const m = missedCalls(calls);
+    expect(m.find((x) => x.key === "a")?.calledBackAt).not.toBeNull();
+    expect(missedByDay(m)).toEqual([{ day: "2026-12-10", missed: 2, callers: 2, notCalledBack: 1 }]);
+  });
+});

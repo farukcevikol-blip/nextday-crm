@@ -61,7 +61,11 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenResponse
     headers: { Authorization: basic(), Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(body),
   });
-  if (!res.ok) throw new Error(`QuickBooks sign-in failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const tid = res.headers.get("intuit_tid");
+    console.error("QuickBooks token error", res.status, "intuit_tid", tid);
+    throw new Error(`QuickBooks sign-in failed (${res.status})${tid ? ` [intuit_tid ${tid}]` : ""}: ${(await res.text()).slice(0, 200)}`);
+  }
   return res.json();
 }
 
@@ -133,13 +137,17 @@ export async function qbFetch(path: string, init: { method?: string; body?: unkn
   }
   if (!res.ok) {
     const err = json?.Fault?.Error?.[0];
-    throw new QbError(err ? `${err.Message}${err.Detail ? `: ${err.Detail}` : ""}` : `QuickBooks error ${res.status}`, err?.code);
+    // intuit_tid identifies the request for Intuit support; log it and show it with the error.
+    const tid = res.headers.get("intuit_tid") ?? undefined;
+    console.error("QuickBooks API error", res.status, path, "intuit_tid", tid, err?.code);
+    const msg = err ? `${err.Message}${err.Detail ? `: ${err.Detail}` : ""}` : `QuickBooks error ${res.status}`;
+    throw new QbError(tid ? `${msg} [intuit_tid ${tid}]` : msg, err?.code, tid);
   }
   return json;
 }
 
 export class QbError extends Error {
-  constructor(message: string, public code?: string) {
+  constructor(message: string, public code?: string, public intuitTid?: string) {
     super(message);
   }
 }
