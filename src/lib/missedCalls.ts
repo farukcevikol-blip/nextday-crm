@@ -23,6 +23,8 @@ export type MissedCall = {
   calledBackAt: Date | null;
   /** Agent who made that call back, when Zoom told us. */
   calledBackBy: string | null;
+  /** Zoom call_id of the call back (to find its recording). */
+  calledBackCallId: string | null;
 };
 
 /**
@@ -39,7 +41,7 @@ export function missedCalls(calls: CallRow[]): MissedCall[] {
   // Contacts that count as handling the caller later.
   const contacts = calls
     .filter((c) => c.direction === "outbound" || c.answered)
-    .map((c) => ({ phone: normalizePhone(c.direction === "outbound" ? c.toNumber : c.fromNumber), at: c.startedAt, agentId: c.agentId ?? null }))
+    .map((c) => ({ phone: normalizePhone(c.direction === "outbound" ? c.toNumber : c.fromNumber), at: c.startedAt, agentId: c.agentId ?? null, callId: c.callId ?? c.zoomCallId }))
     .filter((c) => c.phone)
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 
@@ -58,6 +60,7 @@ export function missedCalls(calls: CallRow[]): MissedCall[] {
       leadId: legs.find((l) => l.leadId)?.leadId ?? null,
       calledBackAt: back?.at ?? null,
       calledBackBy: back?.agentId ?? null,
+      calledBackCallId: back?.callId ?? null,
     });
   }
   return out.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
