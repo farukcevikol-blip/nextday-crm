@@ -11,14 +11,25 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const days = Math.min(Math.max(Number((await searchParams).days ?? 7) || 7, 1), 365);
   const since = new Date(Date.now() - days * 864e5);
 
-  const [agents, calls, leads, bookings] = await Promise.all([
+  const [agents, calls, leads, bookings, texts] = await Promise.all([
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     // Missed queue rings are not counted as an agent's calls; outbound attempts are.
     prisma.call.findMany({ where: { startedAt: { gte: since }, OR: [{ answered: true }, { direction: "outbound" }] } }),
     prisma.lead.findMany({ where: { createdAt: { gte: since } } }),
     // Only new-customer bookings (with a lead); bookings for existing customers do not count.
     prisma.booking.findMany({ where: { createdAt: { gte: since }, leadId: { not: null } } }),
+    // Texts sent to customers (test mode counts too until Twilio is live).
+    prisma.message.findMany({
+      where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since } },
+      select: { quote: { select: { agentId: true } }, lead: { select: { agentId: true } } },
+    }),
   ]);
+  // One shared login, so a text counts for the agent of its quote, else the lead's agent.
+  const textsBy = new Map<string, number>();
+  for (const t of texts) {
+    const a = t.quote?.agentId ?? t.lead?.agentId;
+    if (a) textsBy.set(a, (textsBy.get(a) ?? 0) + 1);
+  }
   const b = bookings.map((x) => ({ ...x, amount: x.amount === null ? null : Number(x.amount) }));
   const kpis = computeAgentKpis(agents.map((a) => a.id), calls, leads, b)
     .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
@@ -42,12 +53,13 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="stat"><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></div>
         <div className="stat"><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></div>
         <div className="stat"><div className="label">Answered + outbound calls</div><div className="value">{calls.length}</div></div>
+        <div className="stat"><div className="label">Texts sent</div><div className="value">{texts.length}</div></div>
       </div>
       <h2>Agent performance</h2>
       <table>
         <thead>
           <tr>
-            {["Agent", "Conversion", "Bookings", "Revenue", "Avg ticket", "Leads", "Calls", "Talk min", "Cancel rate"].map((h) => (
+            {["Agent", "Conversion", "Bookings", "Revenue", "Avg ticket", "Leads", "Calls", "Talk min", "Texts"].map((h) => (
               <th key={h} style={{ ...cell, textAlign: h === "Agent" ? "left" : "right" }}>{h}</th>
             ))}
           </tr>
@@ -63,7 +75,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
               <td style={cell}>{k.leadsHandled}</td>
               <td style={cell}>{k.calls}</td>
               <td style={cell}>{k.talkMinutes}</td>
-              <td style={cell}>{pct(k.cancelRate)}</td>
+              <td style={cell}>{textsBy.get(k.agentId) ?? 0}</td>
             </tr>
           ))}
         </tbody>
