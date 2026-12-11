@@ -2,20 +2,22 @@ import { prisma } from "@/lib/db";
 import { missedCalls } from "@/lib/missedCalls";
 import { isDate, label } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
+import { parseRange } from "@/lib/dateRange";
+import { RangeForm } from "@/components/RangeForm";
 
 export const dynamic = "force-dynamic";
 
 const time = (d: Date) =>
   d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export default async function MissedCallsPage({ searchParams }: { searchParams: Promise<{ days?: string; day?: string }> }) {
+export default async function MissedCallsPage({ searchParams }: { searchParams: Promise<{ days?: string; day?: string; from?: string; to?: string }> }) {
   const sp = await searchParams;
   const day = isDate(sp.day) ? sp.day : undefined;
-  const days = Math.min(Math.max(Number(sp.days ?? 7) || 7, 1), 365);
-  // A day filter still loads later calls so that call-backs on the next days are seen.
-  const since = day ? new Date(`${day}T00:00:00-05:00`) : new Date(Date.now() - days * 864e5);
-  const calls = await prisma.call.findMany({ where: { startedAt: { gte: new Date(since.getTime() - 6 * 36e5) } } });
-  const missed = missedCalls(calls).filter((m) => (day ? m.day === day : m.startedAt >= since));
+  const range = parseRange(day ? { from: day, to: day } : sp);
+  const { since, until, days, qs } = range;
+  // Later calls are loaded too, so call-backs after the range are still seen.
+  const calls = await prisma.call.findMany({ where: { startedAt: { gte: since } } });
+  const missed = missedCalls(calls).filter((m) => m.startedAt >= since && m.startedAt < until);
   const leadIds = [...new Set(missed.map((m) => m.leadId).filter((x): x is string => !!x))];
   const leads = new Map((await prisma.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, name: true } })).map((l) => [l.id, l.name]));
   const agentIds = [...new Set(missed.map((m) => m.calledBackBy).filter((x): x is string => !!x))];
@@ -27,12 +29,15 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <p><a href={`/?days=${days}`}>← Dashboard</a></p>
+      <p><a href={`/?${qs}`}>← Dashboard</a></p>
       <h1>Missed calls {day ? `· ${label(day, { weekday: "long", month: "long", day: "numeric" })}` : ""}</h1>
-      <div className="pills">
-        {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"]].map(([d, l]) => (
-          <a key={d} href={`/calls/missed?days=${d}`} className={!day && days === d ? "active" : ""}>{l}</a>
-        ))}
+      <div className="range-bar">
+        <div className="pills">
+          {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"]].map(([d, l]) => (
+            <a key={d} href={`/calls/missed?days=${d}`} className={days === d ? "active" : ""}>{l}</a>
+          ))}
+        </div>
+        <RangeForm action="/calls/missed" from={range.from} to={range.to} />
       </div>
       <p className="muted-s">
         Calls to the NextDay New line that no agent answered: <strong>{missed.length}</strong>, not called back yet: <strong style={{ color: open ? "#c62828" : undefined }}>{open}</strong>.

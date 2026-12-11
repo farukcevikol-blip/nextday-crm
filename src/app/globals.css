@@ -229,3 +229,9 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .shell:has(.legal-wrap) .sidebar { display: none; }
 .legal-wrap { max-width: 760px; margin: 0 auto; line-height: 1.6; }
 .legal-wrap h2 { font-size: 17px; margin-top: 20px; }
+.range-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0 0 18px; }
+.range-bar .pills { margin: 0; }
+.range-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.range-form label { font-size: 14px; color: var(--muted); }
+.range-form input { padding: 6px 8px; }
+.range-form button { padding: 6px 14px; }

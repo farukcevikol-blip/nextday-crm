@@ -2,20 +2,22 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { dateToDay, label, minutesLabel } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
+import { parseRange } from "@/lib/dateRange";
+import { RangeForm } from "@/components/RangeForm";
 
 export const dynamic = "force-dynamic";
 
 const RANGES: [number, string][] = [[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]];
 
 /** New-customer bookings an agent made in the dashboard period (same rule as the dashboard: by booking created date, lead required). */
-export default async function AgentBookings({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ days?: string }> }) {
+export default async function AgentBookings({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
   const { id } = await params;
-  const days = Math.min(Math.max(Number((await searchParams).days ?? 7) || 7, 1), 365);
-  const since = new Date(Date.now() - days * 864e5);
+  const range = parseRange(await searchParams);
+  const { since, until, days, qs } = range;
   const agent = id === "all" ? null : await prisma.agent.findUnique({ where: { id } });
   if (id !== "all" && !agent) notFound();
   const rows = await prisma.booking.findMany({
-    where: { createdAt: { gte: since }, leadId: { not: null }, ...(agent ? { agentId: agent.id } : {}) },
+    where: { createdAt: { gte: since, lt: until }, leadId: { not: null }, ...(agent ? { agentId: agent.id } : {}) },
     orderBy: { createdAt: "desc" },
     include: { lead: true, customer: true, team: true, agent: true, quote: { select: { id: true, service: true } } },
   });
@@ -26,11 +28,14 @@ export default async function AgentBookings({ params, searchParams }: { params: 
   return (
     <>
       <h1>
-        <a href={`/?days=${days}`} style={{ color: "inherit" }}>Dashboard</a>
+        <a href={`/?${qs}`} style={{ color: "inherit" }}>Dashboard</a>
         <span style={{ color: "var(--muted)", fontWeight: 400, fontSize: 20 }}> / {title} · Bookings</span>
       </h1>
-      <div className="pills">
-        {RANGES.map(([d, l]) => <a key={d} href={`/agents/${id}/bookings?days=${d}`} className={days === d ? "active" : ""}>{l}</a>)}
+      <div className="range-bar">
+        <div className="pills">
+          {RANGES.map(([d, l]) => <a key={d} href={`/agents/${id}/bookings?days=${d}`} className={days === d ? "active" : ""}>{l}</a>)}
+        </div>
+        <RangeForm action={`/agents/${id}/bookings`} from={range.from} to={range.to} />
       </div>
       <div className="stats">
         <div className="stat"><div className="label">Bookings</div><div className="value">{kept.length}</div></div>

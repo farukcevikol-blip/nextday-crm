@@ -488,3 +488,18 @@ describe("promotions", () => {
     expect(promoSms("Deal. Reply STOP to opt out", "A")).toBe("Deal. Reply STOP to opt out");
   });
 });
+
+import { easternMidnight, parseRange } from "../src/lib/dateRange";
+
+describe("date range", () => {
+  it("uses Eastern midnight in winter and summer", () => {
+    expect(easternMidnight("2026-12-10").toISOString()).toBe("2026-12-10T05:00:00.000Z");
+    expect(easternMidnight("2026-07-04").toISOString()).toBe("2026-07-04T04:00:00.000Z");
+  });
+  it("custom range includes both days and swaps reversed dates", () => {
+    const r = parseRange({ from: "2026-12-10", to: "2026-12-01" });
+    expect([r.from, r.to]).toEqual(["2026-12-01", "2026-12-10"]);
+    expect(r.until.toISOString()).toBe("2026-12-11T05:00:00.000Z");
+    expect(parseRange({ days: "30" }).days).toBe(30);
+  });
+});

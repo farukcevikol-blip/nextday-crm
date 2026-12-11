@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db";
 import { computeAgentKpis, conversionBySource } from "@/lib/kpi";
 import { missedByDay, missedCalls } from "@/lib/missedCalls";
 import { label } from "@/lib/calendar";
+import { parseRange } from "@/lib/dateRange";
+import { RangeForm } from "@/components/RangeForm";
 
 export const dynamic = "force-dynamic";
 
@@ -9,26 +11,28 @@ const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%
 const usd = (v: number | null) => (v === null ? "–" : `$${v.toLocaleString("en-US")}`);
 const cell = { textAlign: "right" as const };
 
-export default async function KpiPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  const days = Math.min(Math.max(Number((await searchParams).days ?? 7) || 7, 1), 365);
-  const since = new Date(Date.now() - days * 864e5);
+export default async function KpiPage({ searchParams }: { searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
+  const range = parseRange(await searchParams);
+  const { since, until, days, qs } = range;
+  const when = { gte: since, lt: until };
 
   const [agents, calls, leads, bookings, texts, allCalls] = await Promise.all([
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     // Missed queue rings are not counted as an agent's calls; outbound attempts are.
-    prisma.call.findMany({ where: { startedAt: { gte: since }, OR: [{ answered: true }, { direction: "outbound" }] } }),
-    prisma.lead.findMany({ where: { createdAt: { gte: since } } }),
+    prisma.call.findMany({ where: { startedAt: when, OR: [{ answered: true }, { direction: "outbound" }] } }),
+    prisma.lead.findMany({ where: { createdAt: when } }),
     // Only new-customer bookings (with a lead); bookings for existing customers do not count.
-    prisma.booking.findMany({ where: { createdAt: { gte: since }, leadId: { not: null } } }),
+    prisma.booking.findMany({ where: { createdAt: when, leadId: { not: null } } }),
     // Texts sent to customers (test mode counts too until Twilio is live).
     prisma.message.findMany({
-      where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since }, leadId: { not: null } },
+      where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: when, leadId: { not: null } },
       select: { quote: { select: { agentId: true } }, lead: { select: { agentId: true } } },
     }),
     // Every leg, to find inbound calls that no agent answered (missed calls).
     prisma.call.findMany({ where: { startedAt: { gte: since } } }),
   ]);
-  const missed = missedCalls(allCalls);
+  // Later calls are loaded too, so call-backs after the range are still seen.
+  const missed = missedCalls(allCalls).filter((m) => m.startedAt < until);
   const missedDays = missedByDay(missed);
   // One shared login, so a text counts for the agent of its quote, else the lead's agent.
   const textsBy = new Map<string, number>();
@@ -48,18 +52,21 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <h1>Dashboard</h1>
-      <div className="pills">
-        {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => (
-          <a key={d} href={`/?days=${d}`} className={days === d ? "active" : ""}>{l}</a>
-        ))}
+      <div className="range-bar">
+        <div className="pills">
+          {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => (
+            <a key={d} href={`/?days=${d}`} className={days === d ? "active" : ""}>{l}</a>
+          ))}
+        </div>
+        <RangeForm action="/" from={range.from} to={range.to} />
       </div>
       <div className="stats">
         <div className="stat"><div className="label">New leads</div><div className="value">{leads.length}</div></div>
-        <a href={`/agents/all/bookings?days=${days}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Bookings</div><div className="value">{totalBookings}</div></a>
+        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Bookings</div><div className="value">{totalBookings}</div></a>
         <div className="stat"><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></div>
         <div className="stat"><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></div>
         <div className="stat"><div className="label">Answered + outbound calls</div><div className="value">{calls.length}</div></div>
-        <a href={`/calls/missed?days=${days}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
+        <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
         <div className="stat"><div className="label">Texts sent</div><div className="value">{texts.length}</div></div>
       </div>
       <h2>Missed calls per day</h2>
@@ -101,7 +108,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             <tr key={k.agentId}>
               <td style={{ ...cell, textAlign: "left" }}>{name.get(k.agentId)}</td>
               <td style={cell}><strong>{pct(k.conversionRate)}</strong></td>
-              <td style={cell}><a href={`/agents/${k.agentId}/bookings?days=${days}`} className="num-link" title="See bookings">{k.bookings}</a></td>
+              <td style={cell}><a href={`/agents/${k.agentId}/bookings?${qs}`} className="num-link" title="See bookings">{k.bookings}</a></td>
               <td style={cell}>{usd(k.revenue)}</td>
               <td style={cell}>{usd(k.avgTicket)}</td>
               <td style={cell}>{k.leadsHandled}</td>
