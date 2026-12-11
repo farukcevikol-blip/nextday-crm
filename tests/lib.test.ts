@@ -420,3 +420,22 @@ describe("twilio signature", () => {
     expect(validTwilioSignature("12345", "https://mycompany.com/myapp.php?foo=1&bar=2", params, "wrong")).toBe(false);
   });
 });
+
+import { frequencyWeeks, forecastDates } from "../src/lib/recurring";
+describe("recurring forecast", () => {
+  it("reads frequencies", () => {
+    expect(frequencyWeeks("Weekly")).toBe(1);
+    expect(frequencyWeeks("Biweekly (0% for the First Booking)")).toBe(2);
+    expect(frequencyWeeks("Every 3 Weeks")).toBe(3);
+    expect(frequencyWeeks("Monthly")).toBe(4);
+    expect(frequencyWeeks("One Time")).toBeNull();
+    expect(frequencyWeeks(null)).toBeNull();
+  });
+  it("lists visits in range, after start, before the next real booking", () => {
+    expect(forecastDates("2026-12-16", 1, "2026-12-14", "2026-12-21")).toEqual([]);
+    expect(forecastDates("2026-12-16", 1, "2026-12-21", "2026-12-28")).toEqual(["2026-12-23"]);
+    expect(forecastDates("2026-12-15", 2, "2026-12-01", "2027-01-31")).toEqual(["2026-12-29", "2027-01-12", "2027-01-26"]);
+    expect(forecastDates("2026-12-15", 2, "2026-12-01", "2027-01-31", "2027-01-12")).toEqual(["2026-12-29"]);
+    expect(forecastDates("2026-01-06", 2, "2026-12-21", "2027-01-04")).toEqual(["2026-12-22"]);
+  });
+});

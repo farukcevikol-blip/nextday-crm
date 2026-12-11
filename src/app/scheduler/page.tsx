@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { frequencyWeeks, forecastDates } from "@/lib/recurring";
 import { addDays, dateToDay, dayToDate, isDate, label, minutesLabel, timeSlots, todayEastern, weekDays } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
@@ -33,9 +34,14 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
     service: b.package ?? b.serviceType ?? b.quote?.service ?? null,
     href: `/bookings/${b.id}`,
   }));
-  const allTeams: TeamRow[] = jobs.some((j) => j.teamId === NO_TEAM)
+  jobs.push(...(await recurringJobs(from, to)));
+  jobs.sort((a, b) => a.startMin - b.startMin);
+  const withNone: TeamRow[] = jobs.some((j) => j.teamId === NO_TEAM)
     ? [{ id: NO_TEAM, name: "Not assigned", color: "#98a2b3", members: [] }, ...teams]
     : teams;
+  // Day view: teams with work that day come first, so nobody has to scroll sideways to find a job.
+  const busy = new Set(jobs.map((j) => j.teamId));
+  const allTeams = view === "day" ? [...withNone.filter((t) => busy.has(t.id)), ...withNone.filter((t) => !busy.has(t.id))] : withNone;
 
   const step = view === "week" ? 7 : 1;
   const href = (d: string, v: View = view) => `/scheduler?view=${v}&date=${d}`;
@@ -80,7 +86,47 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
 }
 
 type TeamRow = { id: string; name: string; color: string; members: { name: string }[] };
-type Job = { id: string; day: string; teamId: string; startMin: number; durationMin: number; title: string; service: string | null; href: string | null };
+type Job = { id: string; day: string; teamId: string; startMin: number; durationMin: number; title: string; service: string | null; href: string | null; repeat?: boolean };
+
+/** Upcoming visits of weekly / biweekly / … bookings, like Launch27's forecasted recurring bookings. */
+async function recurringJobs(from: string, to: string): Promise<Job[]> {
+  const series = await prisma.booking.findMany({
+    where: { serviceDate: { lt: dayToDate(to) }, status: { not: "CANCELLED" }, frequency: { not: null } },
+    include: { lead: { select: { name: true, phone: true } }, customer: { select: { name: true, phone: true } } },
+  });
+  const recurring = series.filter((b) => b.serviceDate && frequencyWeeks(b.frequency));
+  if (!recurring.length) return [];
+  // A later real booking of the same customer takes over the series from its date on.
+  const customerIds = [...new Set(recurring.map((b) => b.customerId).filter((x): x is string => !!x))];
+  const leadIds = [...new Set(recurring.map((b) => b.leadId).filter((x): x is string => !!x))];
+  const others = await prisma.booking.findMany({
+    where: { status: { not: "CANCELLED" }, serviceDate: { not: null }, OR: [{ customerId: { in: customerIds } }, { leadId: { in: leadIds } }] },
+    select: { id: true, customerId: true, leadId: true, serviceDate: true },
+  });
+  const out: Job[] = [];
+  for (const b of recurring) {
+    const start = dateToDay(b.serviceDate!);
+    const next = others
+      .filter((o) => o.id !== b.id && ((b.customerId && o.customerId === b.customerId) || (b.leadId && o.leadId === b.leadId)))
+      .map((o) => dateToDay(o.serviceDate!))
+      .filter((d) => d > start)
+      .sort()[0];
+    for (const day of forecastDates(start, frequencyWeeks(b.frequency)!, from, to, next)) {
+      out.push({
+        id: `${b.id}:${day}`,
+        day,
+        teamId: b.teamId ?? NO_TEAM,
+        startMin: b.startMin ?? 6 * 60,
+        durationMin: b.durationMin ?? 120,
+        title: b.lead?.name ?? b.customer?.name ?? b.lead?.phone ?? b.customer?.phone ?? "Customer",
+        service: b.frequency,
+        href: `/bookings/${b.id}`,
+        repeat: true,
+      });
+    }
+  }
+  return out;
+}
 const NO_TEAM = "__none";
 const ROW = 28; // px, must match .sched td height
 const FIRST = 6 * 60;
@@ -89,8 +135,8 @@ function JobBlock({ j, color }: { j: Job; color: string }) {
   const height = Math.max(1, j.durationMin / 30) * ROW - 3;
   const time = `${minutesLabel(j.startMin)} – ${minutesLabel(j.startMin + j.durationMin)}`;
   return (
-    <a href={j.href ?? "#"} className="sched-job" style={{ height, background: `${color}26`, borderLeft: `3px solid ${color}` }} title={`${j.title} · ${time}`}>
-      <strong>{j.title}</strong>
+    <a href={j.href ?? "#"} className={`sched-job${j.repeat ? " repeat" : ""}`} style={{ height, background: `${color}26`, borderLeft: `3px solid ${color}` }} title={`${j.title} · ${time}${j.repeat ? " · recurring" : ""}`}>
+      <strong>{j.repeat ? "↻ " : ""}{j.title}</strong>
       {time}
       {j.service && <div>{j.service}</div>}
     </a>
@@ -166,8 +212,8 @@ function WeekGrid({ teams, jobs, days, today, hrefDay }: { teams: TeamRow[]; job
             {days.map((d) => (
               <td key={d} className="slot" style={{ height: 90, verticalAlign: "top", background: d === today ? "#f6fcf8" : undefined }}>
                 {jobs.filter((j) => j.teamId === t.id && j.day === d).map((j) => (
-                  <a key={j.id} href={j.href ?? "#"} className="sched-chip" style={{ background: `${t.color}26`, borderLeft: `3px solid ${t.color}` }}>
-                    {minutesLabel(j.startMin)} {j.title}
+                  <a key={j.id} href={j.href ?? "#"} className={`sched-chip${j.repeat ? " repeat" : ""}`} style={{ background: `${t.color}26`, borderLeft: `3px solid ${t.color}` }}>
+                    {minutesLabel(j.startMin)} {j.repeat ? "↻ " : ""}{j.title}
                   </a>
                 ))}
               </td>

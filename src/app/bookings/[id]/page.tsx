@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { cancelBooking, completeBooking, rateBooking } from "@/lib/bookings";
 import { dateToDay, label, minutesLabel } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
+import { addDays, todayEastern } from "@/lib/calendar";
+import { forecastDates, frequencyWeeks } from "@/lib/recurring";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +17,12 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const who = b.lead ?? b.customer;
   const requested = b.requestedTeamId ? await prisma.team.findUnique({ where: { id: b.requestedTeamId } }) : null;
   const day = b.serviceDate ? dateToDay(b.serviceDate) : null;
+  const repeatWeeks = frequencyWeeks(b.frequency);
   const rows: [string, React.ReactNode][] = [
     ["Customer", <>{b.customerId ? <a href={`/customers/${b.customerId}`}>{who?.name ?? "–"}</a> : who?.name ?? "–"}<br />{who?.phone ? formatPhone(who.phone) : ""} {who?.email ?? ""}</>],
     ["Address", [b.address, b.city, [b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "–"],
     ["When", day ? `${label(day, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${b.startMin != null ? `, ${minutesLabel(b.startMin)}${b.durationMin ? ` – ${minutesLabel(b.startMin + b.durationMin)}` : ""}` : ""}` : "–"],
-    ["Frequency", b.frequency ?? "–"],
+    ["Frequency", <>{b.frequency ?? "–"}{repeatWeeks && b.status !== "CANCELLED" && day ? <><br /><small>Repeats until the service is cancelled. Next visits: {forecastDates(day, repeatWeeks, todayEastern(), addDays(todayEastern(), repeatWeeks * 7 * 4)).slice(0, 4).map((d) => label(d, { month: "short", day: "numeric" })).join(", ")}</small></> : null}</>],
     ["Service", [b.serviceType, b.package].filter(Boolean).join(" · ") || "–"],
     ["Extra labor hours", b.extraHours != null ? String(Number(b.extraHours)) : "–"],
     ["Team", `${b.team?.name ?? "Not assigned"}${requested ? ` (requested: ${requested.name})` : ""}${b.teamHasKey ? " · has key" : ""}`],
@@ -82,7 +85,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           {b.status !== "CANCELLED" && (
             <form action={cancelBooking}>
               <input type="hidden" name="id" value={b.id} />
-              <button className="bk-btn danger" style={{ width: "100%" }}>Cancel booking</button>
+              <button className="bk-btn danger" style={{ width: "100%" }}>{repeatWeeks ? "Cancel recurring service" : "Cancel booking"}</button>
             </form>
           )}
         </div>
