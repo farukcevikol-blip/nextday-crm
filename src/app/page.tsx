@@ -44,6 +44,16 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const kpis = computeAgentKpis(agents.map((a) => a.id), calls, leads, b)
     .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
   const name = new Map(agents.map((a) => [a.id, a.name]));
+  // Incoming = answered calls on the NextDay New line; outgoing = calls agents made to leads.
+  const incoming = calls.filter((c) => c.direction === "inbound");
+  const outgoing = calls.filter((c) => c.direction === "outbound");
+  const countBy = (list: typeof calls) => {
+    const m = new Map<string, number>();
+    for (const c of list) if (c.agentId) m.set(c.agentId, (m.get(c.agentId) ?? 0) + 1);
+    return m;
+  };
+  const inBy = countBy(incoming);
+  const outBy = countBy(outgoing);
   const bySource = conversionBySource(leads, b);
   const active = b.filter((x) => x.status !== "CANCELLED");
   const totalBookings = active.length;
@@ -65,7 +75,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Bookings</div><div className="value">{totalBookings}</div></a>
         <div className="stat"><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></div>
         <div className="stat"><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></div>
-        <div className="stat"><div className="label">Answered + outbound calls</div><div className="value">{calls.length}</div></div>
+        <div className="stat"><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></div>
+        <div className="stat"><div className="label">Outgoing calls</div><div className="value">{outgoing.length}</div></div>
         <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
         <div className="stat"><div className="label">Texts sent</div><div className="value">{texts.length}</div></div>
       </div>
@@ -98,7 +109,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       <table>
         <thead>
           <tr>
-            {["Agent", "Conversion", "Bookings", "Revenue", "Avg ticket", "Leads", "Calls", "Talk min", "Texts"].map((h) => (
+            {["Agent", "Conversion", "Bookings", "Revenue", "Avg ticket", "Leads", "Incoming", "Outgoing", "Talk min", "Texts"].map((h) => (
               <th key={h} style={{ ...cell, textAlign: h === "Agent" ? "left" : "right" }}>{h}</th>
             ))}
           </tr>
@@ -112,7 +123,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
               <td style={cell}>{usd(k.revenue)}</td>
               <td style={cell}>{usd(k.avgTicket)}</td>
               <td style={cell}>{k.leadsHandled}</td>
-              <td style={cell}>{k.calls}</td>
+              <td style={cell}>{inBy.get(k.agentId) ?? 0}</td>
+              <td style={cell}>{outBy.get(k.agentId) ?? 0}</td>
               <td style={cell}>{k.talkMinutes}</td>
               <td style={cell}>{textsBy.get(k.agentId) ?? 0}</td>
             </tr>
