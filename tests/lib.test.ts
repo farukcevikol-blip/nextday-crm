@@ -511,3 +511,18 @@ describe("quick ranges use New York days", () => {
     expect(parseRange({ days: "7" }, now).since.toISOString()).toBe("2026-12-05T05:00:00.000Z");
   });
 });
+
+import { mentionsNextDay, textsFromZoomTranscript } from "../src/lib/transcribe";
+
+describe("direct-number call detection", () => {
+  it("finds Next Day in a transcript", () => {
+    expect(mentionsNextDay("Hi, this is Cem, I am calling from Next Day Cleaning about your quote")).toContain("Next Day Cleaning");
+    expect(mentionsNextDay("hello this is cem from nextday cleaning")).not.toBeNull();
+    expect(mentionsNextDay("Hi, this is Cem from Fast Maid Service, we can come the next day")).toBeNull();
+    expect(mentionsNextDay("Thank you for calling Next Day, this is Zeliha")).not.toBeNull();
+    expect(mentionsNextDay("Hi, this is Cem from Fast Maid Service")).toBeNull();
+  });
+  it("reads Zoom transcript JSON", () => {
+    expect(textsFromZoomTranscript({ timeline: [{ text: "Hello" }, { users: [], text: "Next Day Cleaning" }] })).toBe("Hello Next Day Cleaning");
+  });
+});

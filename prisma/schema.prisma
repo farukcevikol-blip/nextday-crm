@@ -352,3 +352,20 @@ model Promotion {
   sentAt    DateTime?
   messages  Message[]
 }
+
+/// A call an agent took or made on a non-Next-Day line (e.g. their own direct number).
+/// It waits here until its recording is transcribed; if the agent says "Next Day" it is
+/// stored as a normal CRM call, otherwise the row is marked rejected (other company).
+model ZoomPending {
+  callId    String   @id // Zoom call_id
+  calls     Json     @default("[]") // ParsedCall legs
+  recording Json? // ParsedRecording
+  agentId   String?
+  status    String   @default("waiting") // waiting | matched | rejected | error
+  snippet   String? // matched words, kept only for matched calls
+  error     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+}

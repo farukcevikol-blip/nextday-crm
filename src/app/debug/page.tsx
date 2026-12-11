@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { callScope } from "@/lib/zoom";
 import { reprocessZoomEvents } from "@/lib/ingest";
+import { retryDirectCalls } from "@/lib/directCalls";
 import { normalizeLaunch27Body } from "@/lib/launch27";
 
 export const dynamic = "force-dynamic";
@@ -42,11 +43,20 @@ async function reprocess() {
   redirect(`/debug?done=${encodeURIComponent(msg)}`);
 }
 
+async function retryDirect() {
+  "use server";
+  const n = await retryDirectCalls();
+  redirect(`/debug?done=${encodeURIComponent(`Checked ${n} direct-line calls`)}`);
+}
+
 export default async function DebugPage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
   const { done } = await searchParams;
   const events = await prisma.webhookEvent.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const zoom = events.filter((e) => e.source === "zoom").flatMap(rows);
   const l27 = await prisma.webhookEvent.findMany({ where: { source: "launch27" }, orderBy: { createdAt: "desc" }, take: 20 });
+  const direct = await prisma.zoomPending.groupBy({ by: ["status"], _count: { _all: true } });
+  const directErr = await prisma.zoomPending.findFirst({ where: { status: "waiting", error: { not: null } }, orderBy: { updatedAt: "desc" }, select: { error: true } });
+  const matched = await prisma.zoomPending.findMany({ where: { status: "matched" }, orderBy: { updatedAt: "desc" }, take: 10, select: { callId: true, snippet: true, updatedAt: true } });
   const cols = ["time", "event", "user", "owner", "dir", "caller", "callee", "dur", "result", "handler", "operator", "crm"] as const;
   return (
     <>
@@ -56,6 +66,18 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
           <span style={{ marginLeft: 12, color: done.startsWith("Error") ? "red" : "green", fontSize: 18 }}>{done}</span>
         )}
       </form>
+      <h1>Agents&apos; direct-line calls</h1>
+      <p style={{ color: "var(--muted)", marginTop: -8 }}>
+        Calls an agent made or took on a non-Next-Day line. The recording is transcribed; if the agent says &quot;Next Day&quot; the call is added to the CRM.
+        {" "}{direct.map((d) => `${d.status}: ${d._count._all}`).join(" · ") || "None yet."}
+        {directErr?.error ? ` · Last problem: ${directErr.error}` : ""}
+      </p>
+      <form action={retryDirect} style={{ marginBottom: 8 }}><button type="submit">Check waiting calls again</button></form>
+      {matched.length > 0 && (
+        <table style={{ marginBottom: 24 }}>
+          <tbody>{matched.map((m) => <tr key={m.callId}><td style={{ whiteSpace: "nowrap" }}>{m.updatedAt.toLocaleString("en-US", { timeZone: "America/New_York" })}</td><td>{m.snippet}</td></tr>)}</tbody>
+        </table>
+      )}
       <h1>Launch27 events</h1>
       <p style={{ color: "var(--muted)", marginTop: -8 }}>
         "Created by" must match an agent's "Name in Launch27" (Agents page) for the booking to count for that agent.

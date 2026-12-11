@@ -52,7 +52,8 @@ export const NDC = {
   numbers: list(process.env.NDC_NUMBERS, "+12026157744"),
 };
 
-export type CallScope = "ndc_new" | "ndc_outbound" | "other";
+/** ndc_direct: an agent's own-line call that the transcript showed is for Next Day (see directCalls.ts). */
+export type CallScope = "ndc_new" | "ndc_outbound" | "ndc_direct" | "other";
 
 const s2 = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
 

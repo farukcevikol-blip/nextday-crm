@@ -3,6 +3,7 @@ import { requestRating } from "./ratingRequest";
 import { normalizeName } from "./phone";
 import type { ParsedCall, ParsedRecording } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
+import { holdDirectCall, holdDirectRecording, reapplyMatchedDirectCalls } from "./directCalls";
 
 /** Find a lead by phone, then email; create it if missing. */
 async function upsertLead(input: {
@@ -49,7 +50,7 @@ async function findAgentByName(name: string) {
  * Find the agent for a Zoom call: by saved Zoom user id, else by name as Zoom shows it
  * (then remember the id so later calls match directly).
  */
-async function findZoomAgent(call: Pick<ParsedCall, "agentExtId" | "agentName">) {
+export async function findZoomAgent(call: Pick<ParsedCall, "agentExtId" | "agentName">) {
   if (call.agentExtId) {
     const byExt = await prisma.agent.findUnique({ where: { zoomExtId: call.agentExtId } });
     if (byExt) return byExt;
@@ -71,8 +72,15 @@ export async function logWebhookEvent(source: string, event: string | null, body
 }
 
 export async function ingestZoomCall(call: ParsedCall) {
-  // Only Next Day Cleaning new-customer calls belong here (see callScope).
-  if (call.scope === "other") return null;
+  // Only Next Day Cleaning new-customer calls belong here (see callScope). An agent's call on
+  // another line (e.g. their own direct number) waits for its recording's transcript.
+  if (call.scope === "other") {
+    if (call.answered && call.customerNumber) {
+      const agent = await findZoomAgent(call);
+      if (agent) await holdDirectCall(call, agent.id);
+    }
+    return null;
+  }
   // Outbound calls only count for leads that came in through the new-customer line,
   // so calls to existing customers never create leads.
   let lead = call.customerNumber ? await prisma.lead.findUnique({ where: { phone: call.customerNumber } }) : null;
@@ -111,7 +119,11 @@ export async function ingestZoomCall(call: ParsedCall) {
 export async function ingestZoomRecording(r: ParsedRecording) {
   // Keep only recordings of calls we stored (i.e. Next Day new-customer calls).
   const legs = r.zoomCallId ? await prisma.call.findMany({ where: { callId: r.zoomCallId } }) : [];
-  if (legs.length === 0) return null;
+  if (legs.length === 0) {
+    // Maybe an agent's direct-line call waiting for its transcript.
+    if (r.zoomCallId && r.ownerType !== "callQueue") await holdDirectRecording(r);
+    return null;
+  }
   // A recording owned by a user belongs to that user; a call-queue recording belongs
   // to whoever answered that call (the answered leg with the same Zoom call_id).
   let agent =
@@ -263,5 +275,6 @@ export async function reprocessZoomEvents() {
       }
     }
   }
+  await reapplyMatchedDirectCalls();
   return { calls, recordings };
 }
