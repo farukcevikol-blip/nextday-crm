@@ -2,22 +2,42 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { CustomerForm } from "@/components/CustomerForm";
 import { addCustomerTag, removeCustomerTag, saveCustomerNotes } from "@/lib/customers";
-import { dateToDay, dayToDate, minutesLabel, todayEastern } from "@/lib/calendar";
+import { addDays, dateToDay, dayToDate, minutesLabel, todayEastern } from "@/lib/calendar";
+import { forecastDates, frequencyWeeks } from "@/lib/recurring";
 import { formatPhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
-type Tab = "upcoming" | "completed" | "cancelled" | "quotes";
-const TABS: Tab[] = ["upcoming", "completed", "cancelled", "quotes"];
-const TAB_LABEL: Record<Tab, string> = { upcoming: "Upcoming Bookings", completed: "Completed Bookings", cancelled: "Cancelled Bookings", quotes: "Quotes Sent" };
+type Tab = "completed" | "upcoming" | "cancelled" | "feedback" | "quotes";
+const TABS: Tab[] = ["completed", "upcoming", "cancelled", "feedback", "quotes"];
+const TAB_LABEL: Record<Tab, string> = { completed: "Completed Bookings", upcoming: "Upcoming Bookings", cancelled: "Cancelled Bookings", feedback: "Feedback", quotes: "Quotes Sent" };
+const FORECAST_WEEKS = 26; // like Launch27, show about half a year of upcoming recurring visits
+
+type Item = {
+  key: string; href: string; day: string | null; startMin: number | null; durationMin: number | null;
+  frequency: string | null; serviceType: string | null; pkg: string | null; amount: unknown;
+  address: string | null; city: string | null; state: string | null; zip: string | null;
+  team: { name: string; color: string } | null; cancelled: boolean; rating: number | null; ratingComment: string | null; forecast: boolean;
+};
+type BookingRow = {
+  id: string; serviceDate: Date | null; startMin: number | null; durationMin: number | null; frequency: string | null; serviceType: string | null;
+  package: string | null; amount: unknown; address: string | null; city: string | null; state: string | null; zip: string | null;
+  status: string; rating: number | null; ratingComment: string | null; team: { name: string; color: string } | null;
+};
+const toItem = (b: BookingRow, day?: string): Item => ({
+  key: day ? `${b.id}:${day}` : b.id, href: `/bookings/${b.id}`, day: day ?? (b.serviceDate ? dateToDay(b.serviceDate) : null),
+  startMin: b.startMin, durationMin: b.durationMin, frequency: b.frequency, serviceType: b.serviceType, pkg: b.package, amount: b.amount,
+  address: b.address, city: b.city, state: b.state, zip: b.zip, team: b.team, cancelled: b.status === "CANCELLED",
+  rating: day ? null : b.rating, ratingComment: day ? null : b.ratingComment, forecast: !!day,
+});
 const AVATAR = ["#c3c93a", "#3aa1c9", "#c97a3a", "#7a3ac9", "#3ac98a", "#c93a6a"];
 
 const money = (v: unknown) => (v == null ? "–" : `$${Number(v).toFixed(2)}`);
 const initials = (name: string | null | undefined) =>
   (name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
-const mdy = (d: Date) => {
-  const [y, m, day] = dateToDay(d).split("-");
-  return `${m}/${day}/${y}`;
+const mdyDay = (day: string) => {
+  const [y, m, d] = day.split("-");
+  return `${m}/${d}/${y}`;
 };
 const hm = (min: number) => minutesLabel(min).replace(" ", "");
 
@@ -37,9 +57,28 @@ export default async function CustomerPage({ params, searchParams }: { params: P
       ? prisma.quote.findMany({ where: { leadId: c.leadId }, orderBy: { createdAt: "desc" }, include: { agent: true, messages: { select: { channel: true, status: true } }, booking: { select: { id: true, status: true } } } })
       : Promise.resolve([]),
   ]);
-  const counts: Record<Tab, number> = { upcoming: upcoming.length, completed: completed.length, cancelled: cancelled.length, quotes: quotes.length };
-  const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : upcoming.length || !quotes.length ? "upcoming" : "quotes";
-  const list = tab === "upcoming" ? upcoming : tab === "completed" ? completed : tab === "cancelled" ? cancelled : [];
+  // Weekly / biweekly / … bookings repeat until the service is cancelled (or a later booking takes over).
+  const todayDay = todayEastern();
+  const real = [...upcoming, ...completed];
+  const repeatUpcoming: Item[] = [];
+  const repeatDone: Item[] = [];
+  for (const b of real) {
+    const weeks = frequencyWeeks(b.frequency);
+    if (!weeks || !b.serviceDate) continue;
+    const start = dateToDay(b.serviceDate);
+    const next = real.map((o) => (o.id !== b.id && o.serviceDate ? dateToDay(o.serviceDate) : "")).filter((d) => d > start).sort()[0];
+    for (const d of forecastDates(start, weeks, start, addDays(todayDay, FORECAST_WEEKS * 7), next)) {
+      (d < todayDay ? repeatDone : repeatUpcoming).push(toItem(b, d));
+    }
+  }
+  const byDay = (a: Item, b: Item) => (a.day ?? "9999").localeCompare(b.day ?? "9999") || (a.startMin ?? 0) - (b.startMin ?? 0);
+  const upcomingItems = [...upcoming.map((b) => toItem(b)), ...repeatUpcoming].sort(byDay);
+  const completedItems = [...completed.map((b) => toItem(b)), ...repeatDone].sort(byDay).reverse();
+  const cancelledItems = cancelled.map((b) => toItem(b));
+  const feedbackItems = [...completed, ...upcoming, ...cancelled].filter((b) => b.rating != null).map((b) => toItem(b)).sort(byDay).reverse();
+  const counts: Record<Tab, number> = { completed: completedItems.length, upcoming: upcomingItems.length, cancelled: cancelledItems.length, feedback: feedbackItems.length, quotes: quotes.length };
+  const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : upcomingItems.length || !quotes.length ? "upcoming" : "quotes";
+  const list = tab === "upcoming" ? upcomingItems : tab === "completed" ? completedItems : tab === "cancelled" ? cancelledItems : tab === "feedback" ? feedbackItems : [];
   const all = [...upcoming, ...completed, ...cancelled];
   const fmtAddr = (x: { address: string | null; city: string | null; state: string | null; zip: string | null }) =>
     [x.address, x.city, [x.state, x.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -145,24 +184,31 @@ export default async function CustomerPage({ params, searchParams }: { params: P
             <p className="muted-s">Customer has 0 {TAB_LABEL[tab]}.</p>
           ) : (
             list.map((b) => (
-              <div key={b.id} className="cust-item">
-                <a href={`/bookings/${b.id}`} className="cust-item-title">{fmtAddr(b) || addresses[0] || "No address"}</a>
-                <div>
-                  {b.serviceDate ? mdy(b.serviceDate) : "No date"}
-                  {b.startMin != null && ` ${hm(b.startMin)}${b.durationMin ? ` - ${hm(b.startMin + b.durationMin)}` : ""}`}
+              <div key={b.key} className="cust-item cust-booking">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <a href={b.href} className="cust-item-title">{fmtAddr(b) || addresses[0] || "No address"}</a>
+                  <div>
+                    {b.day ? mdyDay(b.day) : "No date"}
+                    {b.startMin != null && ` ${hm(b.startMin)}${b.durationMin ? ` - ${hm(b.startMin + b.durationMin)}` : ""}`}
+                    {b.forecast && <span className="badge NEW" style={{ marginLeft: 8 }}>↻ Recurring</span>}
+                    {b.cancelled && <span className="badge LOST" style={{ marginLeft: 8 }}>Cancelled</span>}
+                  </div>
+                  <div className="muted-s">📅 {b.frequency ?? "One Time"}</div>
+                  <div style={{ fontWeight: 600 }}>{b.serviceType ?? "Service"}</div>
+                  {b.pkg && <div className="muted-s">{b.pkg}</div>}
+                  <div style={{ fontWeight: 600, marginTop: 4 }}>{money(b.amount)}</div>
                 </div>
-                <div className="muted-s">📅 {b.frequency ?? "One Time"}</div>
-                <div style={{ fontWeight: 600 }}>{b.serviceType ?? "Service"}</div>
-                {b.package && <div className="muted-s">{b.package}</div>}
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+                <div className="cust-team">
                   {b.team ? (
-                    <>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <span className="team-avatar" style={{ background: b.team.color }}>{initials(b.team.name)}</span>
                       <span style={{ fontSize: 17 }}>{b.team.name}</span>
-                    </>
+                    </div>
                   ) : <span className="muted-s">No team assigned</span>}
-                  <span style={{ marginLeft: "auto", fontWeight: 600 }}>{money(b.amount)}</span>
-                  {b.status === "CANCELLED" && <span className="badge LOST">Cancelled</span>}
+                  <div className="stars" title={b.rating ? `${b.rating} of 5` : "Not rated"}>
+                    {[1, 2, 3, 4, 5].map((n) => <span key={n}>{b.rating != null && n <= b.rating ? "★" : "☆"}</span>)}
+                  </div>
+                  <div className="muted-s">{b.ratingComment || "---"}</div>
                 </div>
               </div>
             ))
