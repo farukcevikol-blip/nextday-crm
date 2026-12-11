@@ -356,6 +356,12 @@ model Promotion {
 /// A call an agent took or made on a non-Next-Day line (e.g. their own direct number).
 /// It waits here until its recording is transcribed; if the agent says "Next Day" it is
 /// stored as a normal CRM call, otherwise the row is marked rejected (other company).
+/// Launch27 bookings staff marked as a date change (reschedule), not a new booking.
+model RescheduleMark {
+  launch27Id String   @id
+  createdAt  DateTime @default(now())
+}
+
 model ZoomPending {
   callId    String   @id // Zoom call_id
   calls     Json     @default("[]") // ParsedCall legs

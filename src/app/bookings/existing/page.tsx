@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { parseRange } from "@/lib/dateRange";
 import { existingCustomerBookings } from "@/lib/existingBookings";
+import { markReschedule, unmarkReschedule } from "@/lib/rescheduleActions";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,9 @@ export default async function ExistingBookingsPage({ searchParams }: { searchPar
   const range = parseRange(sp);
   const { since, until, days, qs } = range;
   const agents = new Map((await prisma.agent.findMany({ select: { id: true, name: true } })).map((a) => [a.id, a.name]));
-  const all = await existingCustomerBookings(since, until);
+  const everything = await existingCustomerBookings(since, until, { includeMarked: true });
+  const all = everything.filter((b) => !b.marked);
+  const moved = everything.filter((b) => b.marked && (!sp.agent || b.agentId === sp.agent));
   const rows = sp.agent ? all.filter((b) => b.agentId === sp.agent) : all;
   const kept = rows.filter((b) => !b.cancelled);
   const revenue = kept.reduce((s, b) => s + (b.amount ?? 0), 0);
@@ -22,7 +25,7 @@ export default async function ExistingBookingsPage({ searchParams }: { searchPar
     <>
       <p><a href={`/?${qs}`}>← Dashboard</a></p>
       <h1>Existing customer bookings{sp.agent ? ` · ${agents.get(sp.agent) ?? ""}` : ""}</h1>
-      <p className="muted-s">Bookings made in Launch27 for customers who are not new leads. The agent comes from Launch27 &quot;Created by&quot;.</p>
+      <p className="muted-s">Bookings made in Launch27 for customers who are not new leads. The agent comes from Launch27 &quot;Created by&quot;. A booking made within 3 days after the same customer&apos;s cancellation is a date change and is not counted. If a booking was only a date change, press &quot;Date change&quot;.</p>
       <div className="range-bar">
         <div className="pills">
           {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => (
@@ -50,6 +53,7 @@ export default async function ExistingBookingsPage({ searchParams }: { searchPar
             <th style={{ textAlign: "left" }}>Created by</th>
             <th style={{ textAlign: "right" }}>Total</th>
             <th style={{ textAlign: "left" }}>Status</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -67,11 +71,43 @@ export default async function ExistingBookingsPage({ searchParams }: { searchPar
               </td>
               <td style={{ textAlign: "right", fontWeight: 600 }}>{b.amount != null ? `$${b.amount.toFixed(2)}` : "–"}</td>
               <td><span className={`badge ${b.cancelled ? "LOST" : "BOOKED"}`}>{b.cancelled ? "cancelled" : "active"}</span></td>
+              <td>
+                {!b.cancelled && (
+                  <form action={markReschedule}>
+                    <input type="hidden" name="id" value={b.id} />
+                    <button type="submit" title="Only the day changed: don't count it as a booking">Date change</button>
+                  </form>
+                )}
+              </td>
             </tr>
           ))}
-          {rows.length === 0 && <tr><td colSpan={6}>No existing-customer bookings in this period.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={7}>No existing-customer bookings in this period.</td></tr>}
         </tbody>
       </table>
+      {moved.length > 0 && (
+        <>
+          <h2 style={{ marginTop: 24 }}>Marked as date change (not counted)</h2>
+          <table>
+            <tbody>
+              {moved.map((b) => (
+                <tr key={b.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>{time(b.at)}</td>
+                  <td>{b.customer ?? "–"}</td>
+                  <td>{b.serviceDate ?? "–"}</td>
+                  <td>{b.agentId ? agents.get(b.agentId) : (b.createdBy ?? "–")}</td>
+                  <td style={{ textAlign: "right" }}>{b.amount != null ? `$${b.amount.toFixed(2)}` : "–"}</td>
+                  <td>
+                    <form action={unmarkReschedule}>
+                      <input type="hidden" name="id" value={b.id} />
+                      <button type="submit">Undo</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </>
   );
 }

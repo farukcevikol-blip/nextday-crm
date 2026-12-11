@@ -202,7 +202,7 @@ export async function ingestLaunch27Event(e: Launch27Event) {
       // booking (keeps its original booked date, so it is not counted again) instead.
       if (!exists) {
         const moved = await prisma.booking.findFirst({
-          where: { leadId: lead.id, status: "CANCELLED", cancelledAt: { gte: new Date(Date.now() - 36e5) } },
+          where: { leadId: lead.id, status: "CANCELLED", cancelledAt: { gte: new Date(Date.now() - 72 * 36e5) } },
           orderBy: { cancelledAt: "desc" },
         });
         if (moved) {

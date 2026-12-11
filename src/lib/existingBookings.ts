@@ -23,7 +23,15 @@ export type ExistingBooking = {
   isNew: boolean;
   key?: string | null;
   rescheduled?: boolean;
+  /** Staff pressed "Date change" for this booking. */
+  marked?: boolean;
 };
+
+const HOUR = 36e5;
+/** A cancel up to 3 days before the new booking (staff often cancel the evening before and
+ *  rebook next morning) or up to 1 hour after it means the visit was only moved. */
+const CANCEL_BEFORE = 72 * HOUR;
+const CANCEL_AFTER = HOUR;
 
 /**
  * Launch27 bookings the CRM did not store (no lead behind them), read from the webhook log.
@@ -34,9 +42,9 @@ export type ExistingBooking = {
  * but every Launch27 webhook is logged, so they are read from the log: booking_created events
  * whose booking is not a CRM (new-customer) booking. The agent comes from Launch27 "created by".
  */
-export async function launch27OnlyBookings(since: Date, until: Date): Promise<ExistingBooking[]> {
+export async function launch27OnlyBookings(since: Date, until: Date, opts: { includeMarked?: boolean } = {}): Promise<ExistingBooking[]> {
   const events = await prisma.webhookEvent.findMany({
-    where: { source: "launch27", event: { in: ["booking_created", "booking_cancelled"] }, createdAt: { gte: since } },
+    where: { source: "launch27", event: { in: ["booking_created", "booking_cancelled"] }, createdAt: { gte: new Date(since.getTime() - CANCEL_BEFORE) } },
     orderBy: { createdAt: "asc" },
   });
   const agents = await prisma.agent.findMany({ select: { id: true, name: true, launch27Name: true } });
@@ -64,7 +72,7 @@ export async function launch27OnlyBookings(since: Date, until: Date): Promise<Ex
     // "System" = Launch27 creating the next visit of a recurring booking, not an agent's booking.
     else if (/^system$/i.test(e.created_by ?? "")) continue;
     else if (e.customer_phone && COMPANY_NUMBERS.has(e.customer_phone)) continue;
-    else if (w.createdAt < until && !created.has(e.id)) {
+    else if (w.createdAt >= since && w.createdAt < until && !created.has(e.id)) {
       created.set(e.id, {
         id: e.id, at: w.createdAt, customer: e.customer_name ?? null, phone: e.customer_phone, amount: e.amount ?? null,
         serviceDate: e.service_date ?? null, createdBy: e.created_by, agentId: agentFor(e.created_by), cancelled: false,
@@ -76,17 +84,19 @@ export async function launch27OnlyBookings(since: Date, until: Date): Promise<Ex
   // Bookings the CRM stored belong to new customers (leads); the rest are existing customers.
   const ids = [...created.keys()];
   const crm = new Set((await prisma.booking.findMany({ where: { launch27Id: { in: ids } }, select: { launch27Id: true } })).map((b) => b.launch27Id));
+  const marks = new Set((await prisma.rescheduleMark.findMany({ where: { launch27Id: { in: ids } } })).map((m) => m.launch27Id));
   return [...created.values()]
     .filter((b) => !crm.has(b.id))
     .map((b) => ({
       ...b,
       cancelled: cancelled.has(b.id),
-      rescheduled: !!b.key && cancelTimes.some((c) => c.key === b.key && Math.abs(c.at - b.at.getTime()) <= 36e5),
+      marked: marks.has(b.id),
+      rescheduled: !!b.key && cancelTimes.some((c) => c.key === b.key && c.at - b.at.getTime() <= CANCEL_AFTER && b.at.getTime() - c.at <= CANCEL_BEFORE),
     }))
-    .filter((b) => !b.rescheduled)
+    .filter((b) => !b.rescheduled && (opts.includeMarked || !b.marked))
     .sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
-export async function existingCustomerBookings(since: Date, until: Date) {
-  return (await launch27OnlyBookings(since, until)).filter((b) => !b.isNew);
+export async function existingCustomerBookings(since: Date, until: Date, opts: { includeMarked?: boolean } = {}) {
+  return (await launch27OnlyBookings(since, until, opts)).filter((b) => !b.isNew);
 }
