@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && prisma migrate deploy && next build",
+    "build": "prisma generate && (prisma migrate resolve --rolled-back 0028_scrub_card_data 2>/dev/null || true) && prisma migrate deploy && next build",
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
