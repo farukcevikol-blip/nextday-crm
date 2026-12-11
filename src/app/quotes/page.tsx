@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-const cell = { padding: "6px 12px", borderBottom: "1px solid #eee" };
+const cell = {};
 
 function status(ms: { channel: string; status: string }[], ch: string) {
   const m = ms.find((x) => x.channel === ch);
@@ -18,8 +18,8 @@ export default async function QuotesPage() {
   });
   return (
     <>
-      <h1>Quotes <a href="/quotes/new" style={{ fontSize: 16, marginLeft: 16 }}>+ New quote</a></h1>
-      <table style={{ borderCollapse: "collapse" }}>
+      <h1>Quotes <a href="/quotes/new" className="new-btn" style={{ margin: 0, fontSize: 14 }}>＋ New Quote</a></h1>
+      <table>
         <thead>
           <tr>{["Created", "Customer", "Service", "Price", "Agent", "Email", "Text", "Customer", "Lead status"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
         </thead>
@@ -34,7 +34,7 @@ export default async function QuotesPage() {
               <td style={cell}>{status(q.messages, "email")}</td>
               <td style={cell}>{status(q.messages, "sms")}</td>
               <td style={cell}>{q.acceptedAt ? "✅ approved" : q.viewedAt ? "👀 opened" : "–"}</td>
-              <td style={cell}>{q.lead.status}</td>
+              <td style={cell}><span className={`badge ${q.lead.status}`}>{q.lead.status.replace("_", " ")}</span></td>
             </tr>
           ))}
         </tbody>

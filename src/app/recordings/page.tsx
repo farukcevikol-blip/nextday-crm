@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-const cell = { padding: "6px 12px", borderBottom: "1px solid #eee", verticalAlign: "middle" as const };
+const cell = {};
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default async function RecordingsPage({
@@ -22,7 +22,7 @@ export default async function RecordingsPage({
       <h1>Call recordings</h1>
       {(lead || agent) && <p><a href="/recordings">Show all</a></p>}
       {recs.length === 0 && <p>No recordings yet. They appear here a few minutes after a recorded call ends.</p>}
-      <table style={{ borderCollapse: "collapse" }}>
+      <table>
         <thead>
           <tr>
             {["Date", "Agent", "Customer", "Direction", "Length", "Listen"].map((h) => (

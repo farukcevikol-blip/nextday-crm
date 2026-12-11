@@ -74,7 +74,7 @@ async function deleteAgent(form: FormData) {
   redirect("/agents");
 }
 
-const cell = { padding: "6px 8px", borderBottom: "1px solid #eee" };
+const cell = {};
 
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -91,7 +91,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         Edit a row and press Save. Delete removes an agent with no activity; an agent with calls or bookings is
         deactivated instead so their history stays.
       </p>
-      <table style={{ borderCollapse: "collapse" }}>
+      <table>
         <thead>
           <tr>
             {["Name (as in Zoom)", "Email", "Name in Launch27", "Zoom ext id", "Active", ""].map((h) => (

@@ -6,7 +6,7 @@ import { quoteEmail, quoteSms, formatDate } from "@/lib/quoteTemplates";
 
 export const dynamic = "force-dynamic";
 
-const cell = { padding: "6px 12px", borderBottom: "1px solid #eee", verticalAlign: "top" as const };
+const cell = { verticalAlign: "top" as const };
 const COLORS: Record<string, string> = { sent: "#0a7d32", test: "#8a6d00", blocked: "#b00020", failed: "#b00020" };
 
 export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
@@ -39,7 +39,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       </p>
       <h3>Sent messages</h3>
       {q.messages.length === 0 ? <p>None yet.</p> : (
-        <table style={{ borderCollapse: "collapse" }}>
+        <table>
           <tbody>
             {q.messages.map((m) => (
               <tr key={m.id}>
@@ -70,9 +70,9 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       </div>
 
       <h3>Text preview</h3>
-      <p style={{ background: "#f1f3f4", padding: 10, maxWidth: 420, borderRadius: 12 }}>{quoteSms(view)}</p>
+      <p className="card" style={{ background: "#e9f5f3", maxWidth: 420, borderRadius: 18 }}>{quoteSms(view)}</p>
       <h3>Email preview: {email.subject}</h3>
-      <div style={{ border: "1px solid #ddd", padding: 16, maxWidth: 600 }} dangerouslySetInnerHTML={{ __html: email.html }} />
+      <div className="card" style={{ maxWidth: 640 }} dangerouslySetInnerHTML={{ __html: email.html }} />
     </>
   );
 }

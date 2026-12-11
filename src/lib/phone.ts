@@ -24,3 +24,10 @@ export function normalizeName(name: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** +17035550123 -> (703) 555-0123 for display. */
+export function formatPhone(e164: string | null | undefined): string {
+  if (!e164) return "–";
+  const m = e164.match(/^\+1(\d{3})(\d{3})(\d{4})$/);
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
+}

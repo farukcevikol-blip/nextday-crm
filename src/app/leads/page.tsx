@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/db";
+import { formatPhone } from "@/lib/phone";
 import type { LeadStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
 const STATUSES: LeadStatus[] = ["NEW", "QUOTED", "FOLLOW_UP", "BOOKED", "LOST", "NURTURE"];
-const cell = { padding: "6px 12px", borderBottom: "1px solid #eee" };
+const cell = {};
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const s = (await searchParams).status as LeadStatus | undefined;
@@ -27,33 +28,35 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   });
   return (
     <>
-      <h1>Leads {status ? `· ${status}` : ""}</h1>
-      <p>
-        <a href="/leads">All</a>
+      <h1>Leads</h1>
+      <div className="pills">
+        <a href="/leads" className={!status ? "active" : ""}>All</a>
         {STATUSES.map((x) => (
-          <span key={x}> · <a href={`/leads?status=${x}`}>{x}</a></span>
+          <a key={x} href={`/leads?status=${x}`} className={status === x ? "active" : ""}>{x.replace("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</a>
         ))}
-      </p>
-      <table style={{ borderCollapse: "collapse" }}>
+      </div>
+      <table>
         <thead>
-          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Quote", "Agent", "Calls", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
+          <tr>{["Created", "Name", "Contact", "Source", "Status", "Quote", "Agent", "Calls", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {leads.map((l) => (
             <tr key={l.id}>
-              <td style={cell}>{l.createdAt.toLocaleDateString("en-US", { timeZone: "America/New_York" })}</td>
-              <td style={cell}>{l.name ?? "–"}</td>
-              <td style={cell}>{l.phone ?? "–"}</td>
-              <td style={cell}>{l.email ?? "–"}</td>
+              <td style={{ whiteSpace: "nowrap" }}>{l.createdAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}</td>
+              <td style={cell}><strong>{l.name ?? "–"}</strong></td>
+              <td>
+                {formatPhone(l.phone)}
+                {l.email && <div style={{ color: "var(--muted)", fontSize: 12 }}>{l.email}</div>}
+              </td>
               <td style={cell}>{l.source}</td>
-              <td style={cell}>{l.status}</td>
-              <td style={cell}>{l.quotedPrice ? `$${l.quotedPrice} ` : ""}<a href={`/quotes/new?lead=${l.id}`}>{l.quotedPrice ? "new" : "+ quote"}</a></td>
+              <td style={cell}><span className={`badge ${l.status}`}>{l.status.replace("_", " ")}</span></td>
+              <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
               <td style={cell}>{l.agent?.name ?? "–"}</td>
               <td style={cell}>{l._count.calls}</td>
               <td style={cell}>
                 {l.recordings[0] ? (
                   <>
-                    <audio controls preload="none" src={`/api/recordings/${l.recordings[0].id}`} style={{ height: 32, width: 260, verticalAlign: "middle" }} />
+                    <audio controls preload="none" src={`/api/recordings/${l.recordings[0].id}`} style={{ height: 32, width: 170 }} />
                     {l._count.recordings > 1 && (
                       <a href={`/recordings?lead=${l.id}`} style={{ marginLeft: 8 }}>+{l._count.recordings - 1} more</a>
                     )}

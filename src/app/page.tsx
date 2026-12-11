@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%`);
 const usd = (v: number | null) => (v === null ? "–" : `$${v.toLocaleString("en-US")}`);
-const cell = { padding: "6px 12px", borderBottom: "1px solid #eee", textAlign: "right" as const };
+const cell = { textAlign: "right" as const };
 
 export default async function KpiPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const days = Math.min(Math.max(Number((await searchParams).days ?? 7) || 7, 1), 365);
@@ -23,14 +23,27 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
   const name = new Map(agents.map((a) => [a.id, a.name]));
   const bySource = conversionBySource(leads, b);
+  const active = b.filter((x) => x.status !== "CANCELLED");
+  const totalBookings = active.length;
+  const totalRevenue = active.reduce((sum, x) => sum + (x.amount ?? 0), 0);
 
   return (
     <>
-      <h1>Agent performance, last {days} days</h1>
-      <p>
-        <a href="/?days=1">Today</a> · <a href="/?days=7">7 days</a> · <a href="/?days=30">30 days</a>
-      </p>
-      <table style={{ borderCollapse: "collapse" }}>
+      <h1>Dashboard</h1>
+      <div className="pills">
+        {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => (
+          <a key={d} href={`/?days=${d}`} className={days === d ? "active" : ""}>{l}</a>
+        ))}
+      </div>
+      <div className="stats">
+        <div className="stat"><div className="label">New leads</div><div className="value">{leads.length}</div></div>
+        <div className="stat"><div className="label">Bookings</div><div className="value">{totalBookings}</div></div>
+        <div className="stat"><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></div>
+        <div className="stat"><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></div>
+        <div className="stat"><div className="label">Answered + outbound calls</div><div className="value">{calls.length}</div></div>
+      </div>
+      <h2>Agent performance</h2>
+      <table>
         <thead>
           <tr>
             {["Agent", "Conversion", "Bookings", "Revenue", "Avg ticket", "Leads", "Calls", "Talk min", "Cancel rate"].map((h) => (
@@ -55,7 +68,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         </tbody>
       </table>
       <h2>Conversion by lead source</h2>
-      <table style={{ borderCollapse: "collapse" }}>
+      <table>
         <tbody>
           {Object.entries(bySource).map(([src, r]) => (
             <tr key={src}>

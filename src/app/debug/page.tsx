@@ -6,7 +6,7 @@ import { reprocessZoomEvents } from "@/lib/ingest";
 export const dynamic = "force-dynamic";
 
 type Rec = Record<string, any>;
-const cell = { padding: "4px 8px", borderBottom: "1px solid #eee", fontSize: 13 };
+const cell = { fontSize: 13 };
 
 /** One row per Zoom record, showing just the fields used for agent matching. */
 function rows(e: { event: string | null; body: unknown; createdAt: Date }) {
@@ -55,7 +55,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         )}
       </form>
       <h1>Zoom events (summary)</h1>
-      <table style={{ borderCollapse: "collapse" }}>
+      <table>
         <thead>
           <tr>{cols.map((c) => <th key={c} style={{ ...cell, textAlign: "left" }}>{c}</th>)}</tr>
         </thead>

@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 const SERVICES = ["Standard Cleaning", "Deep Cleaning", "Move In / Move Out", "Post-Construction", "Office Cleaning"];
 const FREQ = ["One-time", "Weekly", "Every 2 weeks", "Every 4 weeks"];
-const row = { display: "grid", gridTemplateColumns: "220px 320px", gap: 8, alignItems: "center", marginBottom: 10 };
-const input = { padding: 6, fontSize: 14 };
+const row = { display: "grid", gridTemplateColumns: "200px 1fr", gap: 12, alignItems: "center", marginBottom: 12 };
+const input = {};
 
 export default async function NewQuote({ searchParams }: { searchParams: Promise<{ lead?: string; error?: string }> }) {
   const sp = await searchParams;
@@ -21,14 +21,14 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
       <h1>New quote</h1>
       {sp.error && <p style={{ color: "#b00020" }}>⚠️ {sp.error}</p>}
       {testMode && (
-        <p style={{ background: "#fff4e5", padding: 10, maxWidth: 560 }}>
+        <p className="card" style={{ background: "#fffaeb", borderColor: "#fedf89", maxWidth: 640 }}>
           Test mode: {!emailConfigured() && "email"}{!emailConfigured() && !smsConfigured() && " and "}{!smsConfigured() && "SMS"} provider is not
           connected yet. The quote is saved and the message is logged, but nothing is sent to the customer.
         </p>
       )}
-      <form action={createQuote}>
+      <form action={createQuote} className="card" style={{ maxWidth: 640 }}>
         {lead && <input type="hidden" name="leadId" value={lead.id} />}
-        <h3>Customer</h3>
+        <h3 style={{ marginTop: 0 }}>Customer</h3>
         <label style={row}>Name <input style={input} name="name" defaultValue={lead?.name ?? ""} /></label>
         <label style={row}>Phone <input style={input} name="phone" defaultValue={lead?.phone ?? ""} placeholder="(703) 555-0123" /></label>
         <label style={row}>Email <input style={input} name="email" type="email" defaultValue={lead?.email ?? ""} /></label>
@@ -67,7 +67,7 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
         <label style={{ display: "block", marginBottom: 16 }}>
           <input type="checkbox" name="smsConsent" defaultChecked={lead?.smsConsent ?? false} /> Customer agreed to receive texts
         </label>
-        <button type="submit" style={{ padding: "8px 20px", fontSize: 15 }}>Create &amp; send quote</button>
+        <button type="submit" style={{ padding: "12px 24px", fontSize: 15, width: "100%" }}>Create &amp; send quote</button>
       </form>
     </>
   );
