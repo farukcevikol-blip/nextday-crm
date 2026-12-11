@@ -1,0 +1,54 @@
+import { prisma } from "./db";
+import { normalizeLaunch27Body, parseLaunch27Event } from "./launch27";
+import { normalizeName } from "./phone";
+
+export type ExistingBooking = {
+  id: string;
+  at: Date;
+  customer: string | null;
+  phone: string | null;
+  amount: number | null;
+  serviceDate: string | null;
+  createdBy: string | null;
+  agentId: string | null;
+  cancelled: boolean;
+};
+
+/**
+ * Launch27 bookings for existing customers. The CRM does not store them (they are not leads),
+ * but every Launch27 webhook is logged, so they are read from the log: booking_created events
+ * whose booking is not a CRM (new-customer) booking. The agent comes from Launch27 "created by".
+ */
+export async function existingCustomerBookings(since: Date, until: Date): Promise<ExistingBooking[]> {
+  const events = await prisma.webhookEvent.findMany({
+    where: { source: "launch27", event: { in: ["booking_created", "booking_cancelled"] }, createdAt: { gte: since } },
+    orderBy: { createdAt: "asc" },
+  });
+  const agents = await prisma.agent.findMany({ select: { id: true, name: true, launch27Name: true } });
+  const agentFor = (by: string | null) => {
+    if (!by) return null;
+    const key = normalizeName(by);
+    return agents.find((a) => (a.launch27Name && normalizeName(a.launch27Name) === key) || normalizeName(a.name) === key)?.id ?? null;
+  };
+  const created = new Map<string, ExistingBooking>();
+  const cancelled = new Set<string>();
+  for (const w of events) {
+    const p = parseLaunch27Event(normalizeLaunch27Body(w.body, w.event));
+    if (!p.ok) continue;
+    const e = p.event;
+    if (e.event === "booking_cancelled") cancelled.add(e.id);
+    else if (w.createdAt < until && !created.has(e.id)) {
+      created.set(e.id, {
+        id: e.id, at: w.createdAt, customer: e.customer_name ?? null, phone: e.customer_phone, amount: e.amount ?? null,
+        serviceDate: e.service_date ?? null, createdBy: e.created_by, agentId: agentFor(e.created_by), cancelled: false,
+      });
+    }
+  }
+  // Bookings the CRM stored belong to new customers (leads); the rest are existing customers.
+  const ids = [...created.keys()];
+  const crm = new Set((await prisma.booking.findMany({ where: { launch27Id: { in: ids } }, select: { launch27Id: true } })).map((b) => b.launch27Id));
+  return [...created.values()]
+    .filter((b) => !crm.has(b.id))
+    .map((b) => ({ ...b, cancelled: cancelled.has(b.id) }))
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
+}

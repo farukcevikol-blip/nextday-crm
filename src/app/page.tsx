@@ -4,6 +4,7 @@ import { missedByDay, missedCalls } from "@/lib/missedCalls";
 import { label } from "@/lib/calendar";
 import { parseRange } from "@/lib/dateRange";
 import { RangeForm } from "@/components/RangeForm";
+import { existingCustomerBookings } from "@/lib/existingBookings";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const inBy = countBy(incoming);
   const outBy = countBy(outgoing);
   const bySource = conversionBySource(leads, b);
+  const existing = (await existingCustomerBookings(since, until)).filter((x) => !x.cancelled);
+  const existingBy = new Map<string, number>();
+  for (const x of existing) if (x.agentId) existingBy.set(x.agentId, (existingBy.get(x.agentId) ?? 0) + 1);
+  const existingRevenue = existing.reduce((sum, x) => sum + (x.amount ?? 0), 0);
   const active = b.filter((x) => x.status !== "CANCELLED");
   const totalBookings = active.length;
   const totalRevenue = active.reduce((sum, x) => sum + (x.amount ?? 0), 0);
@@ -81,9 +86,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       </div>
       <div className="stats">
         <a href={`/leads?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New leads</div><div className="value">{leads.length}</div></a>
-        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Bookings</div><div className="value">{totalBookings}</div></a>
+        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New customer bookings</div><div className="value">{totalBookings}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></a>
-        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></a>
+        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Revenue (new customers)</div><div className="value">{usd(totalRevenue)}</div></a>
+        <a href={`/bookings/existing?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Existing customer bookings</div><div className="value">{existing.length}</div><div className="muted-s">{usd(Math.round(existingRevenue))}</div></a>
         <a href={`/calls?dir=in&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></a>
         <a href={`/calls?dir=out&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Outgoing calls</div><div className="value">{outgoing.length}</div></a>
         <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
@@ -118,7 +124,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       <table>
         <thead>
           <tr>
-            {["Agent", "Conversion", "Bookings", "Revenue", "Avg ticket", "Leads", "Incoming", "Outgoing", "Talk min", "Texts"].map((h) => (
+            {["Agent", "Conversion", "New bookings", "Existing bookings", "Revenue", "Avg ticket", "Leads", "Incoming", "Outgoing", "Talk min", "Texts"].map((h) => (
               <th key={h} style={{ ...cell, textAlign: h === "Agent" ? "left" : "right" }}>{h}</th>
             ))}
           </tr>
@@ -129,6 +135,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
               <td style={{ ...cell, textAlign: "left" }}>{name.get(k.agentId)}</td>
               <td style={cell}><strong>{pct(k.conversionRate)}</strong></td>
               <td style={cell}><a href={`/agents/${k.agentId}/bookings?${qs}`} className="num-link" title="See bookings">{k.bookings}</a></td>
+              <td style={cell}><a href={`/bookings/existing?agent=${k.agentId}&${qs}`} className="num-link">{existingBy.get(k.agentId) ?? 0}</a></td>
               <td style={cell}>{usd(k.revenue)}</td>
               <td style={cell}>{usd(k.avgTicket)}</td>
               <td style={cell}>{k.leadsHandled}</td>
