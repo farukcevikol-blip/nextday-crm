@@ -16,7 +16,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     // Missed queue rings are not counted as an agent's calls; outbound attempts are.
     prisma.call.findMany({ where: { startedAt: { gte: since }, OR: [{ answered: true }, { direction: "outbound" }] } }),
     prisma.lead.findMany({ where: { createdAt: { gte: since } } }),
-    prisma.booking.findMany({ where: { createdAt: { gte: since } } }),
+    // Only new-customer bookings (with a lead); bookings for existing customers do not count.
+    prisma.booking.findMany({ where: { createdAt: { gte: since }, leadId: { not: null } } }),
   ]);
   const b = bookings.map((x) => ({ ...x, amount: x.amount === null ? null : Number(x.amount) }));
   const kpis = computeAgentKpis(agents.map((a) => a.id), calls, leads, b)
@@ -37,7 +38,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
       </div>
       <div className="stats">
         <div className="stat"><div className="label">New leads</div><div className="value">{leads.length}</div></div>
-        <div className="stat"><div className="label">Bookings</div><div className="value">{totalBookings}</div></div>
+        <a href={`/agents/all/bookings?days=${days}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Bookings</div><div className="value">{totalBookings}</div></a>
         <div className="stat"><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></div>
         <div className="stat"><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></div>
         <div className="stat"><div className="label">Answered + outbound calls</div><div className="value">{calls.length}</div></div>
@@ -56,7 +57,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
             <tr key={k.agentId}>
               <td style={{ ...cell, textAlign: "left" }}>{name.get(k.agentId)}</td>
               <td style={cell}><strong>{pct(k.conversionRate)}</strong></td>
-              <td style={cell}>{k.bookings}</td>
+              <td style={cell}><a href={`/agents/${k.agentId}/bookings?days=${days}`} className="num-link" title="See bookings">{k.bookings}</a></td>
               <td style={cell}>{usd(k.revenue)}</td>
               <td style={cell}>{usd(k.avgTicket)}</td>
               <td style={cell}>{k.leadsHandled}</td>
