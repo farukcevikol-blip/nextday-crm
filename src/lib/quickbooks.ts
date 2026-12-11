@@ -3,10 +3,36 @@ import { prisma } from "@/lib/db";
 // QuickBooks Online (Intuit) — OAuth 2.0 + Accounting API.
 // Env: QB_CLIENT_ID, QB_CLIENT_SECRET, optional QB_ENV=sandbox (default production), APP_URL.
 
-const AUTH_URL = "https://appcenter.intuit.com/connect/oauth2";
-const TOKEN_URL = "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer";
-const REVOKE_URL = "https://developer.api.intuit.com/v2/oauth2/tokens/revoke";
 const MINOR = "75";
+
+// OAuth endpoints come from Intuit's discovery document (fallbacks are the documented values).
+const DISCOVERY = () =>
+  process.env.QB_ENV === "sandbox"
+    ? "https://developer.api.intuit.com/.well-known/openid_sandbox_configuration"
+    : "https://developer.api.intuit.com/.well-known/openid_configuration";
+type Endpoints = { authorization_endpoint: string; token_endpoint: string; revocation_endpoint: string };
+const FALLBACK: Endpoints = {
+  authorization_endpoint: "https://appcenter.intuit.com/connect/oauth2",
+  token_endpoint: "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
+  revocation_endpoint: "https://developer.api.intuit.com/v2/oauth2/tokens/revoke",
+};
+let cached: { at: number; e: Endpoints } | null = null;
+async function endpoints(): Promise<Endpoints> {
+  if (cached && Date.now() - cached.at < 864e5) return cached.e;
+  try {
+    const r = await fetch(DISCOVERY(), { headers: { Accept: "application/json" } });
+    if (r.ok) {
+      const j = await r.json();
+      if (j.authorization_endpoint && j.token_endpoint) {
+        cached = { at: Date.now(), e: { ...FALLBACK, ...j } };
+        return cached.e;
+      }
+    }
+  } catch {
+    /* use fallback */
+  }
+  return FALLBACK;
+}
 
 export function qbConfigured() {
   return !!(process.env.QB_CLIENT_ID && process.env.QB_CLIENT_SECRET);
@@ -16,7 +42,7 @@ const apiBase = () =>
 export const qbRedirectUri = () => `${(process.env.APP_URL ?? "https://nextday-crm.vercel.app").replace(/\/$/, "")}/api/quickbooks/callback`;
 const basic = () => "Basic " + Buffer.from(`${process.env.QB_CLIENT_ID}:${process.env.QB_CLIENT_SECRET}`).toString("base64");
 
-export function qbAuthorizeUrl(state: string) {
+export async function qbAuthorizeUrl(state: string) {
   const p = new URLSearchParams({
     client_id: process.env.QB_CLIENT_ID ?? "",
     response_type: "code",
@@ -24,13 +50,13 @@ export function qbAuthorizeUrl(state: string) {
     redirect_uri: qbRedirectUri(),
     state,
   });
-  return `${AUTH_URL}?${p}`;
+  return `${(await endpoints()).authorization_endpoint}?${p}`;
 }
 
 type TokenResponse = { access_token: string; refresh_token: string; expires_in: number; x_refresh_token_expires_in: number };
 
 async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
-  const res = await fetch(TOKEN_URL, {
+  const res = await fetch((await endpoints()).token_endpoint, {
     method: "POST",
     headers: { Authorization: basic(), Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(body),
@@ -62,7 +88,7 @@ export async function qbConnect(code: string, realmId: string) {
 export async function qbDisconnect() {
   const c = await prisma.quickBooksConnection.findUnique({ where: { id: "default" } });
   if (!c) return;
-  await fetch(REVOKE_URL, {
+  await fetch((await endpoints()).revocation_endpoint, {
     method: "POST",
     headers: { Authorization: basic(), Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ token: c.refreshToken }),
