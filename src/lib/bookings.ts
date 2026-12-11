@@ -38,7 +38,7 @@ export async function createBooking(form: FormData) {
   if (!isDate(date ?? undefined)) back("Pick a date");
   if (!(startMin >= 0 && endMin > startMin)) back("End time must be after start time");
   const servicePrice = dec(form, "servicePrice");
-  if (servicePrice == null || servicePrice <= 0) back("Enter the service price");
+  if (servicePrice == null || servicePrice < 0) back("Enter the service price (0 for a free job)");
 
   const quote = quoteId ? await prisma.quote.findUnique({ where: { id: quoteId }, include: { booking: true } }) : null;
   if (quote?.booking && quote.booking.status !== "CANCELLED") redirect(`/bookings/${quote.booking.id}`);
