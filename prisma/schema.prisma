@@ -187,3 +187,25 @@ model Message {
 
   @@index([leadId, createdAt])
 }
+
+/// Cleaning team shown as a column/row on the scheduler.
+model Team {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  color     String       @default("#00a758")
+  active    Boolean      @default(true)
+  sortOrder Int          @default(0)
+  members   TeamMember[]
+  createdAt DateTime     @default(now())
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String?
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([teamId])
+}

@@ -1,0 +1,25 @@
+-- Teams copied from the Launch27 scheduler (Dec 2026). Safe to re-run.
+INSERT INTO "Team" ("id", "name", "color", "sortOrder") VALUES
+('l27team01', 'Oneyda', '#8f8383', 0),
+('l27team02', 'Saili', '#377ab8', 1),
+('l27team03', 'Angelica', '#cc9849', 2),
+('l27team04', 'Blanca', '#28e05c', 3),
+('l27team05', 'Gloria', '#27d1e8', 4),
+('l27team06', 'Maritza', '#d12c2c', 5),
+('l27team07', 'Dilya', '#876d6d', 6),
+('l27team08', 'Magaly', '#171515', 7),
+('l27team09', 'Trinidad Team', '#f2dcdc', 8),
+('l27team10', 'Julisa', '#d4ba35', 9),
+('l27team11', 'Elena', '#fa0000', 10),
+('l27team12', 'Tia', '#667085', 11),
+('l27team13', 'Brenda', '#2540a1', 12),
+('l27team14', 'NEXTDAY CLEANING', '#f00ea3', 13),
+('l27team15', 'Nora', '#9367bf', 14),
+('l27team16', 'Lilian', '#15b79e', 15),
+('l27team17', 'Nelsi', '#fa9393', 16),
+('l27team18', 'Fast Maid', '#f79009', 17),
+('l27team19', 'Genevova', '#b05dad', 18),
+('l27team20', 'Glenda', '#18b015', 19),
+('l27team21', 'Maribel', '#2a7a62', 20),
+('l27team22', 'Cristel', '#2a521c', 21)
+ON CONFLICT ("name") DO NOTHING;

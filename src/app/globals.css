@@ -89,3 +89,17 @@ audio { vertical-align: middle; }
   .content table:not(.plain) { display: block; overflow-x: auto; }
 }
 .content td input:not([type=checkbox]) { width: 100%; min-width: 130px; }
+
+/* Scheduler grid */
+.content table.sched { table-layout: fixed; }
+.content table.sched th { vertical-align: top; position: sticky; top: 0; z-index: 1; }
+.content table.sched td { padding: 0 8px; height: 26px; border-left: 1px solid var(--line); }
+.content table.sched td.time, .content table.sched th.time-head { position: sticky; left: 0; z-index: 2; background: #fff; }
+.content table.sched td.time { border-left: 0; color: var(--muted); font-size: 12px; vertical-align: top; padding-top: 4px; width: 80px; }
+.content table.sched tr.hour td { border-top: 1px solid #e4e7ec; }
+.content table.sched tr.half td { border-bottom-style: dashed; }
+.content table.sched td.slot:hover { background: #f6fcf8; }
+.content table.sched tbody tr:hover td { background: inherit; }
+.sched-wrap { overflow: auto; max-height: calc(100vh - 170px); border-radius: var(--radius); }
+.sched-wrap table.sched { overflow: visible !important; }
+input[type=color] { flex: none; width: 40px; min-width: 40px; height: 36px; padding: 3px; cursor: pointer; }

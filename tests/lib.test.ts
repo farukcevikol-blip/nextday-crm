@@ -301,3 +301,16 @@ describe("quotes", () => {
     expect(smsAllowedNow(new Date("2026-12-11T01:00:00Z"))).toBe(false); // 8pm
   });
 });
+
+import { addDays, weekStart, timeSlots, todayEastern } from "@/lib/calendar";
+
+describe("calendar", () => {
+  it("does date math", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(weekStart("2026-12-13")).toBe("2026-12-07"); // Sunday -> Monday before
+    expect(weekStart("2026-12-07")).toBe("2026-12-07");
+    expect(timeSlots(7, 9)).toEqual(["7:00 AM", "7:30 AM", "8:00 AM", "8:30 AM"]);
+    expect(timeSlots(11, 13)[2]).toBe("12:00 PM");
+    expect(todayEastern(new Date("2026-12-11T02:00:00Z"))).toBe("2026-12-10");
+  });
+});
