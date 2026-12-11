@@ -68,6 +68,7 @@ model Lead {
   smsConsent      Boolean     @default(false)
   emailConsent    Boolean     @default(false)
   smsOptOut       Boolean     @default(false) // customer replied STOP
+  promoOptOut     Boolean     @default(false) // unsubscribed from promotion emails
   quotes          Quote[]
   messages        Message[]
   agentId         String?
@@ -226,27 +227,30 @@ model Quote {
 
 /// Every email/SMS the CRM sends (or tried to send).
 model Message {
-  id         String    @id @default(cuid())
-  leadId     String?
-  lead       Lead?     @relation(fields: [leadId], references: [id])
-  bookingId  String?
-  booking    Booking?  @relation(fields: [bookingId], references: [id])
-  customerId String?
-  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  quoteId    String?
-  quote      Quote?    @relation(fields: [quoteId], references: [id])
-  channel    String // email | sms
-  direction  String    @default("out") // out | in (customer replied)
-  to         String
-  subject    String?
-  body       String
-  status     String // sent | failed | test (no provider configured) | blocked
-  providerId String?
-  error      String?
-  createdAt  DateTime  @default(now())
+  id          String     @id @default(cuid())
+  leadId      String?
+  lead        Lead?      @relation(fields: [leadId], references: [id])
+  bookingId   String?
+  booking     Booking?   @relation(fields: [bookingId], references: [id])
+  customerId  String?
+  customer    Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  quoteId     String?
+  quote       Quote?     @relation(fields: [quoteId], references: [id])
+  promotionId String?
+  promotion   Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
+  channel     String // email | sms
+  direction   String     @default("out") // out | in (customer replied)
+  to          String
+  subject     String?
+  body        String
+  status      String // sent | failed | test (no provider configured) | blocked
+  providerId  String?
+  error       String?
+  createdAt   DateTime   @default(now())
 
   @@index([leadId, createdAt])
   @@index([customerId, createdAt])
+  @@index([promotionId])
 }
 
 /// Cleaning team shown as a column/row on the scheduler.
@@ -335,4 +339,16 @@ model QuickBooksConnection {
   itemId           String? // the "Services" item used on invoice lines
   connectedAt      DateTime @default(now())
   updatedAt        DateTime @updatedAt
+}
+
+/// A bulk deal sent to non-recurring leads (see /promotions).
+model Promotion {
+  id        String    @id @default(cuid())
+  name      String
+  channel   String // email | sms | both
+  subject   String?
+  body      String
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+  messages  Message[]
 }

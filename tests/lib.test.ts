@@ -469,3 +469,22 @@ describe("missed calls", () => {
     expect(missedByDay(m)).toEqual([{ day: "2026-12-10", missed: 2, callers: 2, notCalledBack: 1 }]);
   });
 });
+
+import { isRecurringCustomer, promoSms, personalize } from "../src/lib/promotions";
+
+describe("promotions", () => {
+  const b = (status: string, frequency: string | null, day: string) => ({ status, frequency, serviceDate: new Date(day), createdAt: new Date(day) });
+  it("treats Recurring status or a live repeating latest booking as recurring", () => {
+    expect(isRecurringCustomer("RECURRING", [])).toBe(true);
+    expect(isRecurringCustomer("QUOTED", [])).toBe(false);
+    expect(isRecurringCustomer("BOOKED", [b("ACTIVE", "Biweekly", "2026-12-14")])).toBe(true);
+    expect(isRecurringCustomer("BOOKED", [b("COMPLETED", "One Time", "2026-12-01")])).toBe(false);
+    // Recurring service cancelled: the latest booking is cancelled, so deals may go out again.
+    expect(isRecurringCustomer("BOOKED", [b("COMPLETED", "Weekly", "2026-12-01"), b("CANCELLED", "Weekly", "2026-12-08")])).toBe(false);
+  });
+  it("personalizes and adds the STOP line once", () => {
+    expect(personalize("Hi {name}!", "Jane Doe")).toBe("Hi Jane!");
+    expect(promoSms("Hi {name}, 10% off", null)).toBe("Hi there, 10% off\nReply STOP to opt out.");
+    expect(promoSms("Deal. Reply STOP to opt out", "A")).toBe("Deal. Reply STOP to opt out");
+  });
+});

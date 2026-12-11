@@ -56,7 +56,7 @@ async function twilioSms(to: string, body: string): Promise<Result> {
   return res.ok ? { status: "sent", providerId: data.sid } : { status: "failed", error: data.message ?? `HTTP ${res.status}` };
 }
 
-export async function sendEmail(opts: { leadId?: string | null; customerId?: string | null; quoteId?: string; bookingId?: string; to: string; subject: string; html: string; text: string }) {
+export async function sendEmail(opts: { leadId?: string | null; customerId?: string | null; quoteId?: string; bookingId?: string; promotionId?: string; to: string; subject: string; html: string; text: string }) {
   let r: Result;
   try {
     r = await resendEmail(opts.to, opts.subject, opts.html, opts.text);
@@ -64,7 +64,7 @@ export async function sendEmail(opts: { leadId?: string | null; customerId?: str
     r = { status: "failed", error: String(e) };
   }
   return prisma.message.create({
-    data: { leadId: opts.leadId ?? null, customerId: opts.leadId ? null : opts.customerId ?? null, quoteId: opts.quoteId, bookingId: opts.bookingId, channel: "email", to: opts.to, subject: opts.subject, body: opts.text, status: r.status, providerId: r.providerId, error: r.error },
+    data: { leadId: opts.leadId ?? null, customerId: opts.leadId ? null : opts.customerId ?? null, quoteId: opts.quoteId, bookingId: opts.bookingId, promotionId: opts.promotionId, channel: "email", to: opts.to, subject: opts.subject, body: opts.text, status: r.status, providerId: r.providerId, error: r.error },
   });
 }
 
@@ -74,7 +74,7 @@ export const SMS_MAX_PER_24H = 3;
  * Checks opt-out, consent, quiet hours and the 3-per-24h limit before sending.
  * Goes to a lead (new customer) or, for existing customers who are not leads, to a customer.
  */
-export async function sendSms(opts: { leadId?: string | null; customerId?: string | null; quoteId?: string; to: string; body: string; now?: Date; manual?: boolean }) {
+export async function sendSms(opts: { leadId?: string | null; customerId?: string | null; quoteId?: string; promotionId?: string; to: string; body: string; now?: Date; manual?: boolean }) {
   const now = opts.now ?? new Date();
   const leadId = opts.leadId ?? null;
   const customerId = leadId ? null : opts.customerId ?? null;
@@ -103,6 +103,50 @@ export async function sendSms(opts: { leadId?: string | null; customerId?: strin
   if (optedOut && leadId) await prisma.lead.update({ where: { id: leadId }, data: { smsOptOut: true } });
   if (optedOut && customerId) await prisma.customer.update({ where: { id: customerId }, data: { smsOptOut: true } });
   return prisma.message.create({
-    data: { leadId, customerId, quoteId: opts.quoteId, channel: "sms", to: opts.to, body: opts.body, ...rest },
+    data: { leadId, customerId, quoteId: opts.quoteId, promotionId: opts.promotionId, channel: "sms", to: opts.to, body: opts.body, ...rest },
   });
+}
+
+/**
+ * Bulk email for promotions: Resend's batch endpoint takes up to 100 emails per request,
+ * which keeps big sends under its rate limit. Each email is logged like sendEmail.
+ */
+export async function sendEmailBatch(items: { leadId: string; to: string; subject: string; html: string; text: string; headers?: Record<string, string> }[], promotionId: string) {
+  for (let i = 0; i < items.length; i += 100) {
+    const chunk = items.slice(i, i + 100);
+    let results: Result[];
+    if (!emailConfigured()) results = chunk.map(() => ({ status: "test" as const }));
+    else {
+      try {
+        const res = await fetch("https://api.resend.com/emails/batch", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify(
+            chunk.map((m) => ({
+              from: process.env.EMAIL_FROM ?? "Next Day Cleaning <info@nextdaycleaning.com>",
+              reply_to: process.env.EMAIL_REPLY_TO ?? "info@nextdaycleaning.com",
+              to: [m.to],
+              subject: m.subject,
+              html: m.html,
+              text: m.text,
+              headers: m.headers,
+            })),
+          ),
+        });
+        const data = (await res.json().catch(() => ({}))) as { data?: { id: string }[]; message?: string };
+        results = res.ok
+          ? chunk.map((_, j) => ({ status: "sent" as const, providerId: data.data?.[j]?.id }))
+          : chunk.map(() => ({ status: "failed" as const, error: data.message ?? `HTTP ${res.status}` }));
+      } catch (e) {
+        results = chunk.map(() => ({ status: "failed" as const, error: String(e) }));
+      }
+    }
+    await prisma.message.createMany({
+      data: chunk.map((m, j) => ({
+        leadId: m.leadId, promotionId, channel: "email", to: m.to, subject: m.subject, body: m.text,
+        status: results[j].status, providerId: results[j].providerId, error: results[j].error,
+      })),
+    });
+    if (emailConfigured() && i + 100 < items.length) await new Promise((r) => setTimeout(r, 600));
+  }
 }
