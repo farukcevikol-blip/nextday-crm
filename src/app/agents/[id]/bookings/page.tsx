@@ -21,8 +21,15 @@ export default async function AgentBookings({ params, searchParams }: { params: 
     orderBy: { createdAt: "desc" },
     include: { lead: true, customer: true, team: true, agent: true, quote: { select: { id: true, service: true } } },
   });
+  // Same rule as the dashboard: leads marked Booked / Recurring without a booking record count too.
+  const marked = await prisma.lead.findMany({
+    where: { status: { in: ["BOOKED", "RECURRING"] }, bookedAt: { gte: since, lt: until }, bookings: { none: {} }, ...(agent ? { agentId: agent.id } : {}) },
+    orderBy: { bookedAt: "desc" },
+    include: { agent: true },
+  });
   const kept = rows.filter((b) => b.status !== "CANCELLED");
-  const revenue = kept.reduce((s, b) => s + Number(b.amount ?? 0), 0);
+  const revenue = kept.reduce((s, b) => s + Number(b.amount ?? 0), 0) + marked.reduce((s, l) => s + Number(l.quotedPrice ?? 0), 0);
+  const bookedCount = kept.length + marked.length;
   const title = agent ? agent.name : "All agents";
 
   return (
@@ -38,9 +45,9 @@ export default async function AgentBookings({ params, searchParams }: { params: 
         <RangeForm action={`/agents/${id}/bookings`} from={range.from} to={range.to} />
       </div>
       <div className="stats">
-        <div className="stat"><div className="label">Bookings</div><div className="value">{kept.length}</div></div>
+        <div className="stat"><div className="label">Bookings</div><div className="value">{bookedCount}</div></div>
         <div className="stat"><div className="label">Revenue</div><div className="value">${revenue.toLocaleString("en-US")}</div></div>
-        <div className="stat"><div className="label">Avg ticket</div><div className="value">{kept.length ? `$${Math.round(revenue / kept.length)}` : "–"}</div></div>
+        <div className="stat"><div className="label">Avg ticket</div><div className="value">{bookedCount ? `$${Math.round(revenue / bookedCount)}` : "–"}</div></div>
         <div className="stat"><div className="label">Cancelled</div><div className="value">{rows.length - kept.length}</div></div>
       </div>
       <table>
@@ -70,7 +77,20 @@ export default async function AgentBookings({ params, searchParams }: { params: 
               </tr>
             );
           })}
-          {rows.length === 0 && <tr><td colSpan={9}>No bookings in this period.</td></tr>}
+          {marked.map((l) => (
+            <tr key={l.id}>
+              <td style={{ whiteSpace: "nowrap" }}>{l.bookedAt!.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })}</td>
+              <td>{l.name ?? "–"}{l.phone && <div className="muted-s">{formatPhone(l.phone)}</div>}</td>
+              <td>–</td>
+              <td>{l.serviceType ?? "–"}<div className="muted-s">{l.status === "RECURRING" ? "Recurring" : ""}</div></td>
+              <td>–</td>
+              {!agent && <td>{l.agent?.name ?? "–"}</td>}
+              <td style={{ fontWeight: 600 }}>{l.quotedPrice != null ? `$${Number(l.quotedPrice).toFixed(2)}` : "–"}</td>
+              <td><span className="badge BOOKED">{l.status === "RECURRING" ? "recurring" : "booked"}</span></td>
+              <td className="muted-s">Leads page status</td>
+            </tr>
+          ))}
+          {rows.length + marked.length === 0 && <tr><td colSpan={9}>No bookings in this period.</td></tr>}
         </tbody>
       </table>
     </>

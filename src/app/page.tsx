@@ -40,7 +40,16 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     const a = t.quote?.agentId ?? t.lead?.agentId;
     if (a) textsBy.set(a, (textsBy.get(a) ?? 0) + 1);
   }
-  const b = bookings.map((x) => ({ ...x, amount: x.amount === null ? null : Number(x.amount) }));
+  // Leads an agent marked Booked / Recurring on the Leads page with no booking record behind them
+  // count as a booking too (on the day they were marked), at the quoted price.
+  const marked = await prisma.lead.findMany({
+    where: { status: { in: ["BOOKED", "RECURRING"] }, bookedAt: when, bookings: { none: {} } },
+    select: { id: true, agentId: true, quotedPrice: true },
+  });
+  const b = [
+    ...bookings.map((x) => ({ ...x, amount: x.amount === null ? null : Number(x.amount) })),
+    ...marked.map((l) => ({ agentId: l.agentId, leadId: l.id, amount: l.quotedPrice === null ? null : Number(l.quotedPrice), status: "ACTIVE" as const })),
+  ];
   const kpis = computeAgentKpis(agents.map((a) => a.id), calls, leads, b)
     .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
   const name = new Map(agents.map((a) => [a.id, a.name]));
