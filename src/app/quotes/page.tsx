@@ -38,13 +38,13 @@ export default async function QuotesPage() {
               <td style={cell}><span className={`badge ${q.lead.status}`}>{statusLabel(q.lead.status)}</span></td>
               <td style={{ whiteSpace: "nowrap" }}>
                 {q.booking && q.booking.status !== "CANCELLED" && q.booking.serviceDate ? (
-                  <a href={`/scheduler?view=day&date=${dateToDay(q.booking.serviceDate)}`}>
+                  <a href={`/bookings/${q.booking.id}`}>
                     📅 {label(dateToDay(q.booking.serviceDate), { month: "short", day: "numeric" })}
                     {q.booking.startMin != null && ` ${minutesLabel(q.booking.startMin)}`}
                     {q.booking.team && ` · ${q.booking.team.name}`}
                   </a>
                 ) : (
-                  <a href={`/quotes/${q.id}/book`} className="convert-btn">Convert to booking</a>
+                  <a href={`/bookings/new?quote=${q.id}`} className="convert-btn">Convert to booking</a>
                 )}
               </td>
             </tr>

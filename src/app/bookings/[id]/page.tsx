@@ -1,0 +1,69 @@
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { cancelBooking } from "@/lib/bookings";
+import { dateToDay, label, minutesLabel } from "@/lib/calendar";
+import { formatPhone } from "@/lib/phone";
+
+export const dynamic = "force-dynamic";
+
+const money = (v: unknown) => (v == null ? "–" : `$${Number(v).toFixed(2)}`);
+
+export default async function BookingPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const b = await prisma.booking.findUnique({ where: { id }, include: { lead: true, agent: true, team: true } });
+  if (!b) notFound();
+  const requested = b.requestedTeamId ? await prisma.team.findUnique({ where: { id: b.requestedTeamId } }) : null;
+  const day = b.serviceDate ? dateToDay(b.serviceDate) : null;
+  const rows: [string, React.ReactNode][] = [
+    ["Customer", <>{b.lead?.name ?? "–"}<br />{b.lead?.phone ? formatPhone(b.lead.phone) : ""} {b.lead?.email ?? ""}</>],
+    ["Address", [b.address, b.city, [b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "–"],
+    ["When", day ? `${label(day, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${b.startMin != null ? `, ${minutesLabel(b.startMin)}${b.durationMin ? ` – ${minutesLabel(b.startMin + b.durationMin)}` : ""}` : ""}` : "–"],
+    ["Frequency", b.frequency ?? "–"],
+    ["Service", [b.serviceType, b.package].filter(Boolean).join(" · ") || "–"],
+    ["Extra labor hours", b.extraHours != null ? String(Number(b.extraHours)) : "–"],
+    ["Team", `${b.team?.name ?? "Not assigned"}${requested ? ` (requested: ${requested.name})` : ""}${b.teamHasKey ? " · has key" : ""}`],
+    ["Payment", b.paymentMethod ?? "–"],
+    ["Booked by", b.agent?.name ?? "–"],
+    ["Text reminders", b.smsReminders ? "Yes" : "No"],
+    ["Notes by staff", b.notes ?? "–"],
+    ["Notes by customer", b.customerNotes ?? "–"],
+  ];
+  return (
+    <>
+      <h1>
+        Booking · {b.lead?.name ?? "Customer"}{" "}
+        {b.status === "CANCELLED" && <span className="badge LOST">Cancelled</span>}
+      </h1>
+      <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <table className="card" style={{ maxWidth: 640, flex: 1 }}>
+          <tbody>
+            {rows.map(([k, v]) => (
+              <tr key={k}><td style={{ color: "var(--muted)", width: 170 }}>{k}</td><td style={{ whiteSpace: "pre-wrap" }}>{v}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="bk-side" style={{ position: "static" }}>
+          <div className="bk-summary">
+            <h3>Summary</h3>
+            <dl>
+              <dt>Service</dt><dd>{money(b.servicePrice ?? b.amount)}</dd>
+              <dt>Extras</dt><dd>{money(b.extrasAmount ?? 0)}</dd>
+              <dt>Discount</dt><dd>({money(b.discountAmount ?? 0)})</dd>
+              <dt>Adjustment</dt><dd>{money(b.adjustment ?? 0)}</dd>
+              <dt>Tip</dt><dd>{money(b.tip ?? 0)}</dd>
+            </dl>
+            <div className="bk-total"><span>TOTAL</span><span>{money(b.amount)}</span></div>
+          </div>
+          {day && <a href={`/scheduler?view=day&date=${day}`} className="bk-btn back">Open scheduler</a>}
+          {b.quoteId && <a href={`/quotes/${b.quoteId}`} className="bk-btn back">Open quote</a>}
+          {b.status !== "CANCELLED" && (
+            <form action={cancelBooking}>
+              <input type="hidden" name="id" value={b.id} />
+              <button className="bk-btn danger" style={{ width: "100%" }}>Cancel booking</button>
+            </form>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

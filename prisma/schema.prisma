@@ -116,7 +116,26 @@ model Booking {
   quoteId     String?       @unique
   quote       Quote?        @relation(fields: [quoteId], references: [id])
   address     String?
-  notes       String?
+  city        String?
+  state       String?
+  zip         String?
+  notes       String? // by staff
+  customerNotes String?
+  frequency   String?
+  serviceType String?
+  package     String?
+  extraHours  Decimal?      @db.Decimal(4, 1)
+  servicePrice Decimal?     @db.Decimal(10, 2)
+  extrasAmount Decimal?     @db.Decimal(10, 2)
+  discountCode String?
+  discountAmount Decimal?   @db.Decimal(10, 2)
+  adjustment  Decimal?      @db.Decimal(10, 2)
+  tip         Decimal?      @db.Decimal(10, 2)
+  paymentMethod String?
+  requestedTeamId String?
+  teamHasKey  Boolean       @default(false)
+  smsReminders Boolean      @default(false)
+  createdBy   String? // "crm" when made on the New Booking page
   leadId      String?
   lead        Lead?         @relation(fields: [leadId], references: [id])
   agentId     String?

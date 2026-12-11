@@ -15,6 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <small>CRM</small>
             </a>
             <a href="/quotes/new" className="new-btn">＋ New Quote</a>
+            <a href="/bookings/new" className="new-btn">＋ New Booking</a>
             <Nav />
           </aside>
           <main className="content">{children}</main>

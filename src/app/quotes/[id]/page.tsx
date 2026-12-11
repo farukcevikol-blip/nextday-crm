@@ -56,14 +56,14 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             {q.booking.durationMin != null && ` (${q.booking.durationMin / 60} h)`} · {q.booking.team?.name ?? "no team yet"}
             {q.booking.address && <div style={{ fontSize: 13 }}>{q.booking.address}</div>}
           </div>
-          <a href={`/scheduler?view=day&date=${dateToDay(q.booking.serviceDate)}`}>Open scheduler</a>
+          <a href={`/bookings/${q.booking.id}`}>Open booking</a>
           <form action={cancelBooking}>
             <input type="hidden" name="id" value={q.booking.id} />
             <button style={{ background: "#fff", color: "#b42318", border: "1px solid #fda29b" }}>Cancel booking</button>
           </form>
         </div>
       ) : (
-        <p><a href={`/quotes/${q.id}/book`} className="convert-btn big">📅 Convert to booking</a></p>
+        <p><a href={`/bookings/new?quote=${q.id}`} className="convert-btn big">📅 Convert to booking</a></p>
       )}
       {sp.error && <p style={{ color: "#b00020" }}>⚠️ {sp.error}</p>}
       <h3>Attachments</h3>

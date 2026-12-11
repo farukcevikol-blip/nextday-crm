@@ -335,3 +335,23 @@ describe("quote attachments", () => {
     expect(m.text).toContain("checklist.pdf: https://x/q/t/files/1");
   });
 });
+
+import { bookingTotals, packageHours, frequencyFor } from "../src/lib/bookingOptions";
+
+describe("booking form", () => {
+  it("adds up the summary like Launch27", () => {
+    expect(bookingTotals({ service: 179, extras: 20, discount: 10, adjustment: 5, tip: 15 }).total).toBe(209);
+    const f = bookingTotals({ service: 179, extras: 20, discount: 10, adjustment: 99, finalPrice: 200, tip: 0 });
+    expect(f.adjustment).toBe(11);
+    expect(f.total).toBe(200);
+  });
+  it("reads hours from the package name", () => {
+    expect(packageHours("Move in/out Cleaning 5 Labor Hours")).toBe(5);
+    expect(packageHours("Up to 2000 sqft (up to 3.5 hours with 2 cleaners)")).toBe(3.5);
+    expect(packageHours("Thorough House Cleaning up to 1500 sq ft")).toBeNull();
+  });
+  it("maps quote frequency", () => {
+    expect(frequencyFor("Every 2 weeks")).toBe("Biweekly");
+    expect(frequencyFor("One-time")).toBe("One Time");
+  });
+});

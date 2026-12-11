@@ -30,8 +30,8 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
     startMin: b.startMin ?? 6 * 60,
     durationMin: b.durationMin ?? 120,
     title: b.lead?.name ?? b.lead?.phone ?? "Customer",
-    service: b.quote?.service ?? null,
-    href: b.quoteId ? `/quotes/${b.quoteId}` : null,
+    service: b.package ?? b.serviceType ?? b.quote?.service ?? null,
+    href: `/bookings/${b.id}`,
   }));
   const allTeams: TeamRow[] = jobs.some((j) => j.teamId === NO_TEAM)
     ? [{ id: NO_TEAM, name: "Not assigned", color: "#98a2b3", members: [] }, ...teams]
