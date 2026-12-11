@@ -6,13 +6,17 @@ import { StatusSelect } from "@/components/StatusSelect";
 import { SourceSelect } from "@/components/SourceSelect";
 import { AgentFilter } from "@/components/AgentFilter";
 import { LeadField } from "@/components/LeadField";
+import { parseRange } from "@/lib/dateRange";
+import { label } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
 
 const cell = {};
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; agent?: string }> }) {
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; agent?: string; days?: string; from?: string; to?: string }> }) {
   const sp = await searchParams;
+  // From the dashboard "New leads" card: only leads created in that period.
+  const range = sp.days || sp.from || sp.to ? parseRange(sp) : null;
   const s = sp.status as LeadStatus | undefined;
   const status: LeadStatus | undefined = s && isLeadStatus(s) ? s : undefined;
   const agent = sp.agent ?? "";
@@ -21,12 +25,14 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     const p = new URLSearchParams();
     if (st) p.set("status", st);
     if (agent) p.set("agent", agent);
+    if (range) for (const [k, v] of new URLSearchParams(range.qs)) p.set(k, v);
     return p.size ? `/leads?${p}` : "/leads";
   };
   const leads = await prisma.lead.findMany({
     where: {
       ...(status ? { status } : {}),
       ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
+      ...(range ? { createdAt: { gte: range.since, lt: range.until } } : {}),
     },
     include: {
       agent: true,
@@ -53,6 +59,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1>Leads</h1>
+      {range && (
+        <p className="muted-s">
+          New leads {range.days === 1 ? "today" : range.days ? `in the last ${range.days} days` : `from ${label(range.from!, { month: "short", day: "numeric" })} to ${label(range.to!, { month: "short", day: "numeric" })}`}: <strong>{leads.length}</strong> · <a href={`/?${range.qs}`}>← Dashboard</a> · <a href="/leads">Show all leads</a>
+        </p>
+      )}
       <div style={{ marginBottom: 12 }}>
         <AgentFilter agents={agents} value={agent} />
       </div>

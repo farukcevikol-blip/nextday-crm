@@ -71,14 +71,14 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <RangeForm action="/" from={range.from} to={range.to} />
       </div>
       <div className="stats">
-        <div className="stat"><div className="label">New leads</div><div className="value">{leads.length}</div></div>
+        <a href={`/leads?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New leads</div><div className="value">{leads.length}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Bookings</div><div className="value">{totalBookings}</div></a>
-        <div className="stat"><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></div>
-        <div className="stat"><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></div>
-        <div className="stat"><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></div>
-        <div className="stat"><div className="label">Outgoing calls</div><div className="value">{outgoing.length}</div></div>
+        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Conversion</div><div className="value">{pct(leads.length ? totalBookings / leads.length : null)}</div></a>
+        <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Revenue</div><div className="value">{usd(totalRevenue)}</div></a>
+        <a href={`/calls?dir=in&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></a>
+        <a href={`/calls?dir=out&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Outgoing calls</div><div className="value">{outgoing.length}</div></a>
         <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
-        <div className="stat"><div className="label">Texts sent</div><div className="value">{texts.length}</div></div>
+        <a href={`/texts?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Texts sent</div><div className="value">{texts.length}</div></a>
       </div>
       <h2>Missed calls per day</h2>
       {missedDays.length === 0 ? (
@@ -123,10 +123,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
               <td style={cell}>{usd(k.revenue)}</td>
               <td style={cell}>{usd(k.avgTicket)}</td>
               <td style={cell}>{k.leadsHandled}</td>
-              <td style={cell}>{inBy.get(k.agentId) ?? 0}</td>
-              <td style={cell}>{outBy.get(k.agentId) ?? 0}</td>
+              <td style={cell}><a href={`/calls?dir=in&agent=${k.agentId}&${qs}`} className="num-link">{inBy.get(k.agentId) ?? 0}</a></td>
+              <td style={cell}><a href={`/calls?dir=out&agent=${k.agentId}&${qs}`} className="num-link">{outBy.get(k.agentId) ?? 0}</a></td>
               <td style={cell}>{k.talkMinutes}</td>
-              <td style={cell}>{textsBy.get(k.agentId) ?? 0}</td>
+              <td style={cell}><a href={`/texts?agent=${k.agentId}&${qs}`} className="num-link">{textsBy.get(k.agentId) ?? 0}</a></td>
             </tr>
           ))}
         </tbody>
