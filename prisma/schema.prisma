@@ -145,6 +145,15 @@ model Booking {
   ratedAt           DateTime?
   cancelledAt       DateTime?
   completedAt       DateTime?
+  // QuickBooks Online invoice
+  qbInvoiceId       String?
+  qbInvoiceNumber   String?
+  qbInvoiceLink     String? // customer "Pay now" page (needs QuickBooks Payments)
+  qbInvoiceTotal    Decimal?      @db.Decimal(10, 2)
+  qbInvoiceBalance  Decimal?      @db.Decimal(10, 2)
+  qbInvoiceSentAt   DateTime?
+  qbPaidAt          DateTime?
+  qbCheckedAt       DateTime?
   customerId        String?
   customer          Customer?     @relation(fields: [customerId], references: [id])
   leadId            String?
@@ -287,28 +296,43 @@ model QuoteAttachment {
 /// Customer directory (Launch27 export import + customers booked in the CRM). Separate from Lead,
 /// so existing customers never count as new leads in KPIs.
 model Customer {
-  id         String    @id @default(cuid())
-  name       String?
-  email      String?
-  phone      String? // E.164 when it could be parsed
-  address    String?
-  city       String?
-  state      String?
-  zip        String?
-  notes      String?
-  tags       String[]  @default([])
-  active     Boolean   @default(true)
-  source     String    @default("crm") // crm | launch27
-  launch27Id String?   @unique
-  leadId     String?
-  smsConsent Boolean   @default(false)
-  smsOptOut  Boolean   @default(false)
-  bookings   Booking[]
-  messages   Message[]
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id           String    @id @default(cuid())
+  name         String?
+  email        String?
+  phone        String? // E.164 when it could be parsed
+  address      String?
+  city         String?
+  state        String?
+  zip          String?
+  notes        String?
+  tags         String[]  @default([])
+  active       Boolean   @default(true)
+  source       String    @default("crm") // crm | launch27
+  launch27Id   String?   @unique
+  leadId       String?
+  smsConsent   Boolean   @default(false)
+  smsOptOut    Boolean   @default(false)
+  qbCustomerId String? // QuickBooks Online customer id
+  bookings     Booking[]
+  messages     Message[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([email])
   @@index([phone])
   @@index([name])
+}
+
+/// The one QuickBooks Online company the CRM is connected to (id "default").
+model QuickBooksConnection {
+  id               String   @id @default("default")
+  realmId          String
+  companyName      String?
+  accessToken      String
+  refreshToken     String
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  itemId           String? // the "Services" item used on invoice lines
+  connectedAt      DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }

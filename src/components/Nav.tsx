@@ -49,6 +49,10 @@ export function Nav() {
         {icon(<><path d="M12 8v4l2.5 2.5" /><circle cx="12" cy="12" r="9" /></>)}
         Event log
       </a>
+      <a href="/settings/quickbooks" className={path.startsWith("/settings/quickbooks") ? "active" : ""}>
+        {icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></>)}
+        QuickBooks
+      </a>
     </nav>
   );
 }
