@@ -251,3 +251,15 @@ describe("launch27 money", () => {
     expect(r.ok && r.event.amount).toBe(1222.5);
   });
 });
+
+describe("launch27 raw zapier record", () => {
+  it("maps Launch27's own field names and takes the event from the URL", async () => {
+    const { normalizeLaunch27Body } = await import("@/lib/launch27");
+    const b = normalizeLaunch27Body(
+      { id: "Q1", name: "Preview User", email: "u@x.com", phone: "+1 703 555 0100", total: "$222.22", services: "Hourly Service", service_date: "2026-12-14", created_by: "Hafsa D" },
+      "quote_created",
+    );
+    const r = parseLaunch27Event(b);
+    expect(r.ok && r.event).toMatchObject({ event: "quote_created", id: "Q1", customer_phone: "+17035550100", amount: 222.22, created_by: "Hafsa D", customer_name: "Preview User" });
+  });
+});

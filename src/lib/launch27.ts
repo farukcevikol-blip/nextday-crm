@@ -9,21 +9,54 @@ import { normalizeEmail, normalizePhone } from "./phone";
 export const Launch27EventSchema = z.object({
   event: z.enum(["quote_created", "booking_created", "booking_cancelled", "booking_completed"]),
   id: z.coerce.string().min(1),
-  customer_name: z.string().optional().nullable(),
-  customer_email: z.string().optional().nullable(),
-  customer_phone: z.string().optional().nullable(),
+  customer_name: z.coerce.string().optional().nullable(),
+  customer_email: z.coerce.string().optional().nullable(),
+  customer_phone: z.coerce.string().optional().nullable(),
   // Launch27 sends money as text like "$222.22" or "1,050.00".
   amount: z.preprocess(
     (v) => (typeof v === "string" ? (v.replace(/[^0-9.\-]/g, "") || null) : v),
     z.coerce.number().optional().nullable(),
   ),
-  service: z.string().optional().nullable(),
-  service_date: z.string().optional().nullable(),
-  created_by: z.string().optional().nullable(), // agent name as Launch27 shows it
-  source: z.string().optional().nullable(),
+  service: z.coerce.string().optional().nullable(),
+  service_date: z.coerce.string().optional().nullable(),
+  created_by: z.coerce.string().optional().nullable(), // agent name as Launch27 shows it
+  source: z.coerce.string().optional().nullable(),
 });
 
 export type Launch27Event = z.infer<typeof Launch27EventSchema>;
+
+/**
+ * Zapier can also send Launch27's raw record (Data left empty) with the event name in the
+ * URL (?event=quote_created). Map Launch27's own field names onto our contract.
+ */
+export function normalizeLaunch27Body(body: unknown, eventFromUrl: string | null): Record<string, unknown> {
+  const raw: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries((body ?? {}) as Record<string, unknown>)) {
+    raw[k.trim().toLowerCase().replace(/[\s-]+/g, "_")] = v;
+  }
+  const pick = (...keys: string[]) => {
+    for (const k of keys) {
+      const v = raw[k];
+      if (v !== undefined && v !== null && String(v).trim() !== "") return v;
+    }
+    return undefined;
+  };
+  const first = pick("first_name");
+  const last = pick("last_name");
+  const fullName = first || last ? [first, last].filter(Boolean).join(" ") : undefined;
+  return {
+    event: pick("event") ?? eventFromUrl,
+    id: pick("id", "booking_id", "quote_id"),
+    customer_name: pick("customer_name", "name") ?? fullName,
+    customer_email: pick("customer_email", "email"),
+    customer_phone: pick("customer_phone", "phone"),
+    amount: pick("amount", "total", "final_price", "price"),
+    service: pick("service", "services", "service_category"),
+    service_date: pick("service_date", "date"),
+    created_by: pick("created_by"),
+    source: pick("source", "referral_source", "how_did_you_hear_about_us"),
+  };
+}
 
 export function parseLaunch27Event(body: unknown) {
   const parsed = Launch27EventSchema.safeParse(body);
