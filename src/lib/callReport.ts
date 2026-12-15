@@ -261,6 +261,68 @@ export async function syncZoomCallHistory(fromDay: string, toDay: string) {
   return { stored, users: owners.length, error: errors[0] ?? null };
 }
 
+/**
+ * Texts sent from Zoom Phone, read back from Zoom's SMS history (fills texts sent before the
+ * "SMS sent" webhook was on, or that Zoom did not deliver). Needs S2S scopes
+ * phone:read:list_sms_sessions:admin + phone:read:sms_session:admin. Never touches leads.
+ */
+export async function syncZoomSms(fromDay: string, toDay: string) {
+  const { getZoomToken } = await import("./zoomApi");
+  const token = await getZoomToken();
+  const get = async (path: string, qs: Record<string, string>) => {
+    const res = await fetch(`https://api.zoom.us/v2${path}?${new URLSearchParams(qs)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
+    return (await res.json()) as Rec;
+  };
+  const owners = (await prisma.callLeg.findMany({ where: { ownerId: { not: null } }, distinct: ["ownerId"], select: { ownerId: true, ownerName: true } }));
+  const agentIds = (await prisma.agent.findMany({ where: { zoomExtId: { not: null } }, select: { zoomExtId: true } })).map((a) => a.zoomExtId!);
+  const users = [...new Set([...owners.map((o) => o.ownerId!), ...agentIds])];
+  const idByName = new Map(owners.filter((o) => o.ownerName).map((o) => [o.ownerName!.toLowerCase(), o.ownerId!]));
+  const range = { from: fromDay, to: toDay };
+  const errors: string[] = [];
+  const sessions = new Map<string, string>(); // session id -> user it was listed under
+  for (const userId of users) {
+    let next = "";
+    try {
+      for (let page = 0; page < 20; page++) {
+        const data = await get(`/phone/users/${encodeURIComponent(userId)}/sms/sessions`, { ...range, page_size: "50", ...(next ? { next_page_token: next } : {}) });
+        for (const s of (data.sms_sessions as Rec[] | undefined) ?? []) if (str(s.session_id) && !sessions.has(String(s.session_id))) sessions.set(String(s.session_id), userId);
+        next = str(data.next_page_token) ?? "";
+        if (!next) break;
+      }
+    } catch (e) {
+      errors.push((e as Error).message);
+      if (errors.length >= 3) break; // e.g. missing scope
+    }
+  }
+  let stored = 0;
+  for (const [sessionId, userId] of sessions) {
+    let next = "";
+    try {
+      for (let page = 0; page < 20; page++) {
+        const data = await get(`/phone/sms/sessions/${encodeURIComponent(sessionId)}`, { ...range, page_size: "100", ...(next ? { next_page_token: next } : {}) });
+        for (const h of (data.sms_histories as Rec[] | undefined) ?? []) {
+          if (h.direction !== "outbound") continue;
+          const sender = (h.sender ?? {}) as Rec;
+          const so = (sender.owner ?? {}) as Rec;
+          const senderId = (so.type === "user" ? str(so.id) : null) ?? idByName.get(String(sender.display_name ?? "").toLowerCase()) ?? userId;
+          const sms = parseSms({ event: "phone.sms_sent", payload: { object: { ...h, sender: { ...sender, id: undefined }, owner: { sms_sender_user_id: senderId } } } });
+          if (!sms) continue;
+          await prisma.phoneLine.createMany({ data: [{ key: sms.lineKey, name: sms.lineKey.slice(2) || null, ...guessLine(sms.lineKey, null) }], skipDuplicates: true });
+          await prisma.smsLog.upsert({ where: { id: sms.id }, update: {}, create: sms });
+          stored++;
+        }
+        next = str(data.next_page_token) ?? "";
+        if (!next) break;
+      }
+    } catch (e) {
+      errors.push((e as Error).message);
+      if (errors.length >= 6) break;
+    }
+  }
+  return { stored, sessions: sessions.size, error: stored === 0 ? (errors[0] ?? null) : null };
+}
+
 // ---------- report ----------
 
 export interface Totals {

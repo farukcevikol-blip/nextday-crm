@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
-import { backfillCallLegs, COMPANIES, KINDS, syncZoomCallHistory } from "@/lib/callReport";
+import { backfillCallLegs, COMPANIES, KINDS, syncZoomCallHistory, syncZoomSms } from "@/lib/callReport";
 import { addDays, todayEastern } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +35,19 @@ async function syncZoom() {
     const today = todayEastern();
     const r = await syncZoomCallHistory(addDays(today, -29), today);
     msg = r.error ? `Error from Zoom: ${r.error}` : `Synced ${r.stored} call legs from Zoom (last 30 days)`;
+  } catch (e) {
+    msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
+  }
+  redirect(`/reports/lines?done=${encodeURIComponent(msg)}`);
+}
+
+async function syncTexts() {
+  "use server";
+  let msg: string;
+  try {
+    const today = todayEastern();
+    const r = await syncZoomSms(addDays(today, -29), today);
+    msg = r.error ? `Error from Zoom: ${r.error}` : `Synced ${r.stored} sent texts from Zoom (${r.sessions} conversations, last 30 days)`;
   } catch (e) {
     msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
   }
@@ -75,6 +88,10 @@ export default async function LinesPage({ searchParams }: { searchParams: Promis
       <form action={syncZoom} style={{ margin: "-8px 0 18px" }}>
         <button type="submit">Sync from Zoom (last 30 days)</button>{" "}
         <span className="muted-s">Fills calls Zoom did not send. Also runs every night.</span>
+      </form>
+      <form action={syncTexts} style={{ margin: "-8px 0 18px" }}>
+        <button type="submit">Sync texts from Zoom (last 30 days)</button>{" "}
+        <span className="muted-s">Fills texts sent from Zoom Phone. Also runs every night.</span>
         {done && <div style={{ marginTop: 8, color: done.startsWith("Error") ? "#c62828" : "#027a48", fontWeight: 600 }}>{done}</div>}
       </form>
       <datalist id="companies">{companies.map((c) => <option key={c} value={c} />)}</datalist>
