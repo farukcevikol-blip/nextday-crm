@@ -5,6 +5,7 @@ import { label } from "@/lib/calendar";
 import { parseRange } from "@/lib/dateRange";
 import { RangeForm } from "@/components/RangeForm";
 import { launch27OnlyBookings } from "@/lib/existingBookings";
+import { zoomTextsToLeads } from "@/lib/zoomTexts";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,10 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     const a = t.quote?.agentId ?? t.lead?.agentId;
     if (a) textsBy.set(a, (textsBy.get(a) ?? 0) + 1);
   }
+  // Plus texts agents sent from Zoom Phone to Next Day leads.
+  const zoomTexts = await zoomTextsToLeads(since, until);
+  for (const t of zoomTexts) if (t.agent) textsBy.set(t.agent.id, (textsBy.get(t.agent.id) ?? 0) + 1);
+  const textsTotal = texts.length + zoomTexts.length;
   // Leads an agent marked Booked / Recurring on the Leads page with no booking record behind them
   // count as a booking too (on the day they were marked), at the quoted price.
   const marked = await prisma.lead.findMany({
@@ -99,7 +104,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <a href={`/calls?dir=in&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></a>
         <a href={`/calls?dir=out&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Outgoing calls</div><div className="value">{outgoing.length}</div></a>
         <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
-        <a href={`/texts?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Texts sent</div><div className="value">{texts.length}</div></a>
+        <a href={`/texts?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Texts sent</div><div className="value">{textsTotal}</div></a>
       </div>
       <h2>Missed calls per day</h2>
       {missedDays.length === 0 ? (

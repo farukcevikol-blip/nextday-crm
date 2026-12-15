@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { parseRange } from "@/lib/dateRange";
 import { RangeForm } from "@/components/RangeForm";
+import { zoomTextsToLeads } from "@/lib/zoomTexts";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,10 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
     include: { lead: { select: { id: true, name: true, agent: { select: { id: true, name: true } } } }, quote: { select: { agent: { select: { id: true, name: true } } } } },
   });
   // Same attribution as the dashboard: the quote's agent, else the lead's agent.
-  const rows = all.map((m) => ({ m, agent: m.quote?.agent ?? m.lead?.agent ?? null })).filter((r) => !sp.agent || r.agent?.id === sp.agent);
+  const crm = all.map((m) => ({ id: m.id, at: m.createdAt, to: m.to, lead: m.lead, agent: m.quote?.agent ?? m.lead?.agent ?? null, body: m.body as string | null, status: m.status === "test" ? "Test mode" : "Sent (CRM)" }));
+  // Texts sent from Zoom Phone to Next Day leads (Zoom gives no message text here).
+  const zoom = (await zoomTextsToLeads(since, until)).map((t) => ({ id: t.id, at: t.sentAt, to: t.to, lead: t.lead, agent: t.agent, body: null as string | null, status: "Sent (Zoom)" }));
+  const rows = [...crm, ...zoom].sort((a, b) => b.at.getTime() - a.at.getTime()).filter((r) => !sp.agent || r.agent?.id === sp.agent);
   return (
     <>
       <p><a href={`/?${qs}`}>← Dashboard</a></p>
@@ -36,14 +40,14 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
         <table>
           <thead><tr><th style={{ textAlign: "left" }}>Time</th><th style={{ textAlign: "left" }}>Agent</th><th style={{ textAlign: "left" }}>To</th><th style={{ textAlign: "left" }}>Lead</th><th style={{ textAlign: "left" }}>Message</th><th style={{ textAlign: "left" }}>Status</th></tr></thead>
           <tbody>
-            {rows.map(({ m, agent }) => (
-              <tr key={m.id}>
-                <td style={{ whiteSpace: "nowrap" }}>{time(m.createdAt)}</td>
-                <td>{agent?.name ?? "–"}</td>
-                <td style={{ whiteSpace: "nowrap" }}>{formatPhone(m.to)}</td>
-                <td>{m.lead ? <a href={`/leads/${m.lead.id}/texts`}>{m.lead.name || "Lead"}</a> : "–"}</td>
-                <td style={{ maxWidth: 420 }}>{m.body}</td>
-                <td>{m.status === "test" ? "Test mode" : "Sent"}</td>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td style={{ whiteSpace: "nowrap" }}>{time(r.at)}</td>
+                <td>{r.agent?.name ?? "–"}</td>
+                <td style={{ whiteSpace: "nowrap" }}>{formatPhone(r.to)}</td>
+                <td>{r.lead ? <a href={`/leads/${r.lead.id}/texts`}>{r.lead.name || "Lead"}</a> : "–"}</td>
+                <td style={{ maxWidth: 420 }}>{r.body ?? <span className="muted-s">–</span>}</td>
+                <td>{r.status}</td>
               </tr>
             ))}
           </tbody>
