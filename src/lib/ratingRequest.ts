@@ -64,6 +64,8 @@ export async function sendDueRatingRequests(now = new Date()): Promise<number> {
       status: { in: ["ACTIVE", "COMPLETED"] },
       ratingRequestedAt: null,
       rating: null,
+      // Existing customers' Launch27 bookings: Launch27 sends its own feedback email.
+      OR: [{ createdBy: null }, { createdBy: { not: "launch27" } }],
       serviceDate: { gte: dayToDate(addDays(today, -1)), lte: dayToDate(today) },
     },
     select: { id: true, serviceDate: true, startMin: true, durationMin: true },

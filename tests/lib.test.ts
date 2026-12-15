@@ -538,3 +538,25 @@ describe("card scrubbing", () => {
     expect(out.id).toBe("175220");
   });
 });
+
+import { parseDurationMin, parseStartMin, scheduleFields } from "../src/lib/launch27Schedule";
+
+describe("Launch27 booking → scheduler", () => {
+  it("reads the arrival time", () => {
+    expect(parseStartMin("7:00am - 8:00am")).toBe(420);
+    expect(parseStartMin("12:30pm - 1:30pm")).toBe(750);
+    expect(parseStartMin("", "2026-12-23T09:15:00-05:00")).toBe(555);
+  });
+  it("reads the length", () => {
+    expect(parseDurationMin("2 hours 30 minutes", "")).toBe(150);
+    expect(parseDurationMin("0 hours 0 minutes", "Up to 1500 sqft ( up to 3 hours with 2 cleaners)")).toBe(180);
+    expect(parseDurationMin("", "Deep House Cleaning")).toBe(180);
+  });
+  it("maps the payload", () => {
+    const f = scheduleFields({ service_date: "2026-12-23", service_time: "7:00am - 8:00am", city: "Washington", frequency: "One Time", service: "Up to 600 sqft. (Up to 2 hours with 2 cleaners)" });
+    expect(f.serviceDate?.toISOString()).toBe("2026-12-23T00:00:00.000Z");
+    expect(f.startMin).toBe(420);
+    expect(f.durationMin).toBe(120);
+    expect(f.city).toBe("Washington");
+  });
+});
