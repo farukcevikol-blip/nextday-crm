@@ -310,6 +310,7 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
   });
   let stored = 0;
   let done = 0;
+  let already = 0;
   let sample: Rec | null = null;
   await pool([...sessions], 3, async ([sessionId, userId]) => {
     let next = "";
@@ -319,14 +320,18 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
         const hist = (data.sms_histories as Rec[] | undefined) ?? [];
         if (!sample) sample = { keys: Object.keys(data), count: hist.length, first: hist[0] ? { direction: hist[0].direction, date_time: hist[0].date_time, sender: hist[0].sender, has_id: !!hist[0].message_id } : null };
         for (const h of hist) {
-          if (String(h.direction ?? "").toLowerCase() !== "outbound") continue;
+          if (!["out", "outbound"].includes(String(h.direction ?? "").toLowerCase())) continue;
           const sender = (h.sender ?? {}) as Rec;
           const so = (sender.owner ?? {}) as Rec;
           const senderId = (so.type === "user" ? str(so.id) : null) ?? idByName.get(String(sender.display_name ?? "").toLowerCase()) ?? userId;
           const sms = parseSms({ event: "phone.sms_sent", payload: { object: { ...h, sender: { ...sender, id: undefined }, owner: { sms_sender_user_id: senderId } } } });
           if (!sms) continue;
           await prisma.phoneLine.createMany({ data: [{ key: sms.lineKey, name: sms.lineKey.slice(2) || null, ...guessLine(sms.lineKey, null) }], skipDuplicates: true });
-          await prisma.smsLog.upsert({ where: { id: sms.id }, update: {}, create: sms });
+          if (await prisma.smsLog.findUnique({ where: { id: sms.id }, select: { id: true } })) {
+            already++; // already came in through the webhook
+            continue;
+          }
+          await prisma.smsLog.create({ data: sms }).catch(() => undefined);
           stored++;
         }
         next = str(data.next_page_token) ?? "";
@@ -339,6 +344,7 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
   });
   return {
     stored,
+    already,
     sessions: sessions.size,
     sessionsRead: done,
     finished: done === sessions.size,
