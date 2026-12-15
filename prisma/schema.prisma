@@ -155,6 +155,11 @@ model Booking {
   qbInvoiceSentAt   DateTime?
   qbPaidAt          DateTime?
   qbCheckedAt       DateTime?
+  // Charged with the card saved in Stripe (WhatsApp assistant "charge" command)
+  stripePaymentId   String?
+  stripeAmount      Decimal?      @db.Decimal(10, 2)
+  stripePaidAt      DateTime?
+  stripePaidBy      String? // staff name
   customerId        String?
   customer          Customer?     @relation(fields: [customerId], references: [id])
   leadId            String?
@@ -420,4 +425,38 @@ model SmsLog {
   createdAt      DateTime @default(now())
 
   @@index([sentAt])
+}
+
+/// Office staff allowed to give commands to the WhatsApp assistant (/settings/whatsapp).
+model WhatsAppStaff {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String   @unique // E.164
+  canCharge Boolean  @default(false) // may charge customers (once payments are connected)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+/// Every WhatsApp message to/from the assistant, for the log on /settings/whatsapp.
+model WhatsAppMessage {
+  id          String   @id @default(cuid())
+  phone       String // staff number (E.164)
+  direction   String // in | out
+  body        String
+  waMessageId String?  @unique // WhatsApp message id (incoming: used to skip duplicate deliveries)
+  status      String   @default("ok") // ok | ignored (unknown number) | failed | test
+  error       String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// A question the assistant is waiting for an answer to ("which one? reply 1, 2..."), one per staff number.
+model WhatsAppPending {
+  phone      String   @id
+  kind       String // otw | charge
+  bookingIds String[]
+  minutes    Int?
+  amount     Float? // charge: amount to charge (dollars)
+  expiresAt  DateTime
 }
