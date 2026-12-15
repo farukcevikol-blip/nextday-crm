@@ -134,18 +134,21 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <tbody>
             {([
               ["Inbound calls (answered)", (x: Totals) => x.inCalls, true],
+              ["Inbound minutes", (x: Totals) => x.inSec, false],
               ["Outbound calls", (x: Totals) => x.outCalls, true],
+              ["Outbound minutes", (x: Totals) => x.outSec, false],
+              ["Total talk time", (x: Totals) => talkSec(x), true],
               ["Sent texts", null, true],
-              ["Talk time", (x: Totals) => talkSec(x), false],
               ["Missed rings", (x: Totals) => x.missed, false],
             ] as [string, ((x: Totals) => number) | null, boolean][]).map(([rowLabel, f, bold]) => {
               const val = (a: string) => (f ? f(agg.byAgent.get(a) ?? zero()) : textsByAgent(a));
-              const fmt = (v: number) => (rowLabel === "Talk time" ? (v ? hm(v) : "–") : v || "–");
+              const isTime = rowLabel.includes("minutes") || rowLabel.includes("talk time");
+              const fmt = (v: number) => (isTime ? (v ? (rowLabel.includes("minutes") ? `${mins(v)} min` : hm(v)) : "–") : v || "–");
               const sumAll = agentCols.reduce((n, a) => n + val(a), 0);
               return (
                 <tr key={rowLabel}>
-                  <td style={{ fontWeight: bold ? 600 : 400, color: bold ? undefined : "var(--muted)" }}>{rowLabel}</td>
-                  {agentCols.map((a) => <td key={a} style={{ textAlign: "center", fontWeight: bold ? 700 : 400, fontSize: bold ? 16 : 14, color: bold ? undefined : "var(--muted)" }}>{fmt(val(a))}</td>)}
+                  <td style={{ fontWeight: bold ? 600 : 400, color: rowLabel === "Missed rings" ? "var(--muted)" : undefined }}>{rowLabel}</td>
+                  {agentCols.map((a) => <td key={a} style={{ textAlign: "center", fontWeight: bold ? 700 : 400, fontSize: bold ? 16 : 14, color: rowLabel === "Missed rings" ? "var(--muted)" : undefined }}>{fmt(val(a))}</td>)}
                   <td style={{ textAlign: "center", fontWeight: 700, background: "#f9fafb" }}>{fmt(sumAll)}</td>
                 </tr>
               );
@@ -179,7 +182,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       ) : (
         <>
       <h2>Calls and texts per agent</h2>
-          <p className="muted-s" style={{ marginTop: -8 }}>Calls = answered incoming + outgoing. Hover a number to see incoming/outgoing and minutes.</p>
+          <p className="muted-s" style={{ marginTop: -8 }}>Calls = answered incoming + outgoing; the small number under it is minutes talked. Hover for incoming/outgoing. "Main line (type unknown)" = calls on the company's main number with a customer who never called its New or Existing line, so we can't tell new from existing.</p>
           <div style={{ overflowX: "auto", marginBottom: 28 }}>
             <table>
               <thead>
@@ -191,7 +194,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                 </tr>
                 <tr>
                   {companies.flatMap((c) =>
-                    (unknownCompany(c) ? ["Calls", "Texts"] : ["New calls", "Existing calls", ...(hasOther.get(c) ? ["Other calls"] : []), "Texts"]).map((h, i) => (
+                    (unknownCompany(c) ? ["Calls", "Texts"] : ["New calls", "Existing calls", ...(hasOther.get(c) ? ["Main line (type unknown)"] : []), "Texts"]).map((h, i) => (
                       <th key={`${c}${h}`} style={{ ...r, ...(i === 0 ? { borderLeft: "2px solid var(--line)" } : {}) }}>{h}</th>
                     )),
                   )}
@@ -208,7 +211,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                   const Num = ({ t, first }: { t?: Totals; first?: boolean }) => (
                     <td style={{ ...r, ...(first ? { borderLeft: "2px solid var(--line)" } : {}), ...(t && calls(t) ? {} : { color: "#c0c5cc" }) }}
                       title={t ? `Incoming ${t.inCalls} (${mins(t.inSec)} min) · Outgoing ${t.outCalls}, ${t.outConnected} connected (${mins(t.outSec)} min)` : undefined}>
-                      {t && calls(t) ? <strong>{calls(t)}</strong> : 0}
+                      {t && calls(t) ? <><strong>{calls(t)}</strong><div className="muted-s" style={{ fontSize: 12 }}>{mins(talkSec(t))} min</div></> : 0}
                     </td>
                   );
                   return (
