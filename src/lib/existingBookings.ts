@@ -4,7 +4,7 @@ import { normalizeName, normalizePhone } from "./phone";
 import { NDC } from "./zoom";
 
 /** Company lines used for placeholder / reserve slots in Launch27 (not real customers). */
-const COMPANY_NUMBERS = new Set([
+export const COMPANY_NUMBERS = new Set([
   ...NDC.numbers,
   ...(process.env.COMPANY_SLOT_NUMBERS ?? "+17035594555,+17039759099").split(",").map((x) => normalizePhone(x.trim())).filter((x): x is string => !!x),
 ]);
@@ -83,7 +83,7 @@ export async function launch27OnlyBookings(since: Date, until: Date, opts: { inc
   }
   // Bookings the CRM stored belong to new customers (leads); the rest are existing customers.
   const ids = [...created.keys()];
-  const crm = new Set((await prisma.booking.findMany({ where: { launch27Id: { in: ids } }, select: { launch27Id: true } })).map((b) => b.launch27Id));
+  const crm = new Set((await prisma.booking.findMany({ where: { launch27Id: { in: ids }, leadId: { not: null } }, select: { launch27Id: true } })).map((b) => b.launch27Id));
   const marks = new Set((await prisma.rescheduleMark.findMany({ where: { launch27Id: { in: ids } } })).map((m) => m.launch27Id));
   return [...created.values()]
     .filter((b) => !crm.has(b.id))

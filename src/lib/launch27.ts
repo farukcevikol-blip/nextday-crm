@@ -7,7 +7,7 @@ import { normalizeEmail, normalizePhone } from "./phone";
  * Booking Completed) maps its fields onto this shape. See SETUP.md.
  */
 export const Launch27EventSchema = z.object({
-  event: z.enum(["quote_created", "booking_created", "booking_cancelled", "booking_completed"]),
+  event: z.enum(["quote_created", "booking_created", "booking_cancelled", "booking_completed", "booking_assigned"]),
   id: z.coerce.string().min(1),
   customer_name: z.coerce.string().optional().nullable(),
   customer_email: z.coerce.string().optional().nullable(),

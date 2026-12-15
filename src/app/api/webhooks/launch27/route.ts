@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { normalizeLaunch27Body, parseLaunch27Event } from "@/lib/launch27";
 import { ingestLaunch27Event, logWebhookEvent } from "@/lib/ingest";
+import { applyLaunch27Status, syncLaunch27Booking } from "@/lib/launch27Schedule";
 
 function sameSecret(a: string | null, b: string) {
   if (!a) return false;
@@ -20,6 +21,14 @@ export async function POST(req: Request) {
   await logWebhookEvent("launch27", (body.event as string) ?? null, raw ?? {});
   const parsed = parseLaunch27Event(body);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  // Team (re)assigned in Launch27: only the scheduler changes.
+  if (parsed.event.event === "booking_assigned") {
+    const r = await syncLaunch27Booking(raw, { updateOnly: true });
+    return NextResponse.json({ ok: true, result: r });
+  }
   await ingestLaunch27Event(parsed.event);
+  // Every booking made in Launch27 goes on the CRM scheduler (existing customers too).
+  if (parsed.event.event === "booking_created") await syncLaunch27Booking(raw);
+  else if (parsed.event.event !== "quote_created") await applyLaunch27Status(parsed.event.event, parsed.event.id);
   return NextResponse.json({ ok: true });
 }

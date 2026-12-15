@@ -3,6 +3,9 @@ import { prisma } from "@/lib/db";
 import { callScope } from "@/lib/zoom";
 import { reprocessZoomEvents } from "@/lib/ingest";
 import { backfillDirectCalls, retryDirectCalls } from "@/lib/directCalls";
+import { backfillLaunch27Schedule } from "@/lib/launch27Schedule";
+import { easternMidnight } from "@/lib/dateRange";
+import { todayEastern } from "@/lib/calendar";
 import { normalizeLaunch27Body } from "@/lib/launch27";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +58,12 @@ async function backfillDirect() {
   redirect(`/debug?done=${encodeURIComponent(`Checked ${n} past direct-line calls (last 7 days)`)}`);
 }
 
+async function scheduleToday() {
+  "use server";
+  const r = await backfillLaunch27Schedule(easternMidnight(todayEastern()));
+  redirect(`/debug?done=${encodeURIComponent(`Launch27 bookings today: ${r.created} added to scheduler, ${r.updated} updated, ${r.skipped} skipped`)}`);
+}
+
 export const maxDuration = 300;
 
 export default async function DebugPage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
@@ -83,6 +92,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         <form action={retryDirect}><button type="submit">Check waiting calls again</button></form>
         <form action={backfillDirect}><button type="submit">Find past direct-line calls (7 days)</button></form>
+        <form action={scheduleToday}><button type="submit">Put today&apos;s Launch27 bookings on the scheduler</button></form>
       </div>
       {matched.length > 0 && (
         <table style={{ marginBottom: 24 }}>

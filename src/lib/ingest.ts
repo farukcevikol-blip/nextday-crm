@@ -41,7 +41,7 @@ async function upsertLead(input: {
 }
 
 /** Find an active-or-not agent whose name matches, ignoring case, accents and Turkish letters. */
-async function findAgentByName(name: string) {
+export async function findAgentByName(name: string) {
   const key = normalizeName(name);
   const agents = await prisma.agent.findMany();
   return agents.find((a) => normalizeName(a.name) === key) ?? null;
@@ -248,7 +248,7 @@ export async function ingestLaunch27Event(e: Launch27Event) {
       // Date change the other way round (new booking arrived first): fold the new booking
       // into the old one so the customer is not counted as booking twice.
       const old = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
-      const fresh = old
+      const fresh = old?.leadId
         ? await prisma.booking.findFirst({
             where: { leadId: old.leadId, id: { not: old.id }, status: "ACTIVE", launch27Id: { not: null }, quoteId: null, createdAt: { gte: new Date(Date.now() - 36e5) } },
             orderBy: { createdAt: "desc" },
@@ -273,7 +273,8 @@ export async function ingestLaunch27Event(e: Launch27Event) {
         data: { status: "COMPLETED", completedAt: new Date() },
       });
       const b = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
-      if (b) await requestRating(b.id); // "How was your cleaning?" email
+      // Existing customers' bookings (put on the scheduler from Launch27) get Launch27's own feedback email.
+      if (b && b.createdBy !== "launch27") await requestRating(b.id); // "How was your cleaning?" email
       return;
     }
   }
