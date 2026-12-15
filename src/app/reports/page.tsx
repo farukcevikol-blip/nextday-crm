@@ -17,7 +17,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const today = todayEastern();
   const day = isDate(sp.day) && sp.day <= today ? sp.day : today;
   const { since, until } = parseRange({ from: day, to: day });
-  const { names, exts, texts, agg } = await loadReport(since, until);
+  const { names, exts, texts, agg, lines } = await loadReport(since, until);
 
   const textsOf = (a: string) => [...texts].filter(([k]) => k.startsWith(`${a}|`)).reduce((n, [, v]) => n + v, 0);
   const agents = [...new Set([...agg.byAgent.keys(), ...[...texts.keys()].map((k) => k.split("|")[0])])].sort(
@@ -82,7 +82,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           return (
             <div key={c} className="card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
               <div style={{ background: color, padding: "10px 16px", fontWeight: 700, fontSize: 16 }}>{c}</div>
-              {([["Inbound calls", ci?.inbound.size ?? 0], ["New calls", ci?.newAns.size ?? 0], ["Existing calls", ci?.existingAns.size ?? 0]] as const).map(([l, v]) => (
+              {([["Inbound calls", ci?.inbound.size ?? 0], ["New calls", ci?.newAns.size ?? 0], ["Existing calls", ci?.existingAns.size ?? 0]] as const)
+                // A company with only a main line (e.g. Noble) has no New/Existing split: show inbound only.
+                .filter(([l]) => l === "Inbound calls" || [...lines.values()].some((x) => x.company === c && (x.kind === "new" || x.kind === "existing")))
+                .map(([l, v]) => (
                 <div key={l} style={{ display: "flex", justifyContent: "space-between", padding: "10px 16px", borderTop: "1px solid var(--line)" }}>
                   <span>{l}</span>
                   <strong style={{ fontSize: 20 }}>{v}</strong>
