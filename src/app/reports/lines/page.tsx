@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
-import { backfillCallLegs, COMPANIES, KINDS } from "@/lib/callReport";
+import { backfillCallLegs, COMPANIES, KINDS, syncZoomCallHistory } from "@/lib/callReport";
+import { addDays, todayEastern } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -21,6 +22,19 @@ async function loadPast() {
   let msg: string;
   try {
     msg = `Loaded ${await backfillCallLegs()} past call legs`;
+  } catch (e) {
+    msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
+  }
+  redirect(`/reports/lines?done=${encodeURIComponent(msg)}`);
+}
+
+async function syncZoom() {
+  "use server";
+  let msg: string;
+  try {
+    const today = todayEastern();
+    const r = await syncZoomCallHistory(addDays(today, -29), today);
+    msg = r.error ? `Error from Zoom: ${r.error}` : `Synced ${r.stored} call legs from Zoom (last 30 days)`;
   } catch (e) {
     msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
   }
@@ -57,6 +71,10 @@ export default async function LinesPage({ searchParams }: { searchParams: Promis
       <form action={loadPast} style={{ margin: "12px 0 18px" }}>
         <button type="submit" className="primary">Load past calls</button>{" "}
         <span className="muted-s">Reads the stored Zoom events once (safe: changes no leads). {total} call legs stored.</span>
+      </form>
+      <form action={syncZoom} style={{ margin: "-8px 0 18px" }}>
+        <button type="submit">Sync from Zoom (last 30 days)</button>{" "}
+        <span className="muted-s">Fills calls Zoom did not send. Also runs every night.</span>
         {done && <div style={{ marginTop: 8, color: done.startsWith("Error") ? "#c62828" : "#027a48", fontWeight: 600 }}>{done}</div>}
       </form>
       <datalist id="companies">{companies.map((c) => <option key={c} value={c} />)}</datalist>

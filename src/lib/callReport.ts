@@ -219,6 +219,48 @@ export async function recordSms(body: Rec) {
   }
 }
 
+/**
+ * Fill gaps from Zoom's own call history (webhooks can be missed). For every Zoom user seen in
+ * calls, read GET /phone/users/{id}/call_history (S2S app scope phone:read:list_call_logs:admin)
+ * and store each leg like a webhook would. Read only towards Zoom; changes no leads or CRM calls.
+ */
+export async function syncZoomCallHistory(fromDay: string, toDay: string) {
+  const { getZoomToken } = await import("./zoomApi");
+  const token = await getZoomToken();
+  const owners = (await prisma.callLeg.findMany({ where: { ownerId: { not: null } }, distinct: ["ownerId"], select: { ownerId: true } })).map((o) => o.ownerId!);
+  const agentIds = (await prisma.agent.findMany({ where: { zoomExtId: { not: null } }, select: { zoomExtId: true } })).map((a) => a.zoomExtId!);
+  let stored = 0;
+  const errors: string[] = [];
+  for (const userId of [...new Set([...owners, ...agentIds])]) {
+    let next = "";
+    for (let page = 0; page < 50; page++) {
+      const qs = new URLSearchParams({ from: fromDay, to: toDay, page_size: "300", ...(next ? { next_page_token: next } : {}) });
+      const res = await fetch(`https://api.zoom.us/v2/phone/users/${encodeURIComponent(userId)}/call_history?${qs}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        errors.push(`${res.status} ${(await res.text()).slice(0, 160)}`);
+        break;
+      }
+      const data = (await res.json()) as { call_logs?: Rec[]; call_elements?: Rec[]; next_page_token?: string };
+      const logs: Rec[] = data.call_logs?.length ? data.call_logs : (data.call_elements ?? []).map((e) => ({ ...e, id: e.id ?? e.call_element_id }));
+      const legs = logs.flatMap((r) =>
+        parseCallLegs({
+          event: r.direction === "outbound" ? "phone.caller_call_history_completed" : "phone.callee_call_history_completed",
+          payload: { object: { user_id: userId, call_logs: [{ ...r, duration: r.duration ?? r.talk_time, call_result: r.call_result ?? r.result }] } },
+        }),
+      );
+      await saveLegs(legs);
+      stored += legs.length;
+      next = data.next_page_token ?? "";
+      if (!next) break;
+    }
+    if (errors.length >= 3) break; // e.g. missing scope: stop early
+  }
+  return { stored, users: owners.length, error: errors[0] ?? null };
+}
+
 // ---------- report ----------
 
 export interface Totals {
