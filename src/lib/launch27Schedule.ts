@@ -51,15 +51,17 @@ export function scheduleFields(raw: Raw) {
   };
 }
 
-async function teamFor(assigned: string) {
-  if (!assigned) return null;
-  const names = assigned.split(/[,;]/).map((x) => normalizeName(x.replace(/-\s*[\d.]+%.*$/, "")));
+/** First team named in Launch27's "assigned_teams" ("Gloria - 0.00%, Saili"); a new team name is added. */
+export async function teamFor(assigned: string) {
+  const names = assigned.split(/[,;]/).map((x) => x.replace(/-\s*[\d.]+%.*$/, "").trim()).filter(Boolean);
+  if (!names.length) return null;
   const teams = await prisma.team.findMany({ select: { id: true, name: true } });
   for (const n of names) {
-    const t = teams.find((x) => normalizeName(x.name) === n);
+    const t = teams.find((x) => normalizeName(x.name) === normalizeName(n));
     if (t) return t.id;
   }
-  return null;
+  const order = (await prisma.team.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? 0;
+  return (await prisma.team.create({ data: { name: names[0], sortOrder: order + 1 } })).id;
 }
 
 /**
@@ -69,16 +71,18 @@ async function teamFor(assigned: string) {
  * Launch27's own automatic recurring copies ("System") are skipped: the scheduler already
  * shows the next visits of a recurring booking.
  */
-export async function syncLaunch27Booking(rawBody: unknown): Promise<"skipped" | "updated" | "created"> {
+export async function syncLaunch27Booking(rawBody: unknown, opts: { updateOnly?: boolean } = {}): Promise<"skipped" | "updated" | "created"> {
   const raw = (rawBody ?? {}) as Raw;
   const parsed = parseLaunch27Event(normalizeLaunch27Body(raw, "booking_created"));
   if (!parsed.ok) return "skipped";
   const e = parsed.event;
   if (/^system$/i.test(e.created_by ?? "")) return "skipped";
   if (e.customer_phone && COMPANY_NUMBERS.has(e.customer_phone)) return "skipped";
+  const existing = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
+  // Team changes only touch bookings already on the scheduler (not ones made before it started).
+  if (!existing && opts.updateOnly) return "skipped";
   const f = scheduleFields(raw);
   const teamId = await teamFor(str(raw.assigned_teams));
-  const existing = await prisma.booking.findUnique({ where: { launch27Id: e.id } });
   if (existing) {
     const known = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null && v !== ""));
     await prisma.booking.update({ where: { id: existing.id }, data: { ...known, ...(teamId ? { teamId } : {}) } });
