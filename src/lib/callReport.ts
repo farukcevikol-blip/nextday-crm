@@ -271,9 +271,15 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
   const { getZoomToken } = await import("./zoomApi");
   const token = await getZoomToken();
   const get = async (path: string, qs: Record<string, string>) => {
-    const res = await fetch(`https://api.zoom.us/v2${path}?${new URLSearchParams(qs)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-    if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
-    return (await res.json()) as Rec;
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(`https://api.zoom.us/v2${path}?${new URLSearchParams(qs)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      if (res.status === 429 && attempt < 6) {
+        await new Promise((r) => setTimeout(r, 400 * 2 ** attempt)); // Zoom per-second rate limit
+        continue;
+      }
+      if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
+      return (await res.json()) as Rec;
+    }
   };
   /** Run `fn` over `items`, `n` at a time, until the time budget runs out. */
   const pool = async <T,>(items: T[], n: number, fn: (x: T) => Promise<void>) => {
@@ -289,7 +295,7 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
   const range = { from: fromDay, to: toDay };
   const errors: string[] = [];
   const sessions = new Map<string, string>(); // session id -> user it was listed under
-  await pool(users, 6, async (userId) => {
+  await pool(users, 2, async (userId) => {
     let next = "";
     try {
       for (let page = 0; page < 40; page++) {
@@ -304,13 +310,16 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
   });
   let stored = 0;
   let done = 0;
-  await pool([...sessions], 8, async ([sessionId, userId]) => {
+  let sample: Rec | null = null;
+  await pool([...sessions], 3, async ([sessionId, userId]) => {
     let next = "";
     try {
       for (let page = 0; page < 20; page++) {
         const data = await get(`/phone/sms/sessions/${encodeURIComponent(sessionId)}`, { ...range, page_size: "100", ...(next ? { next_page_token: next } : {}) });
-        for (const h of (data.sms_histories as Rec[] | undefined) ?? []) {
-          if (h.direction !== "outbound") continue;
+        const hist = (data.sms_histories as Rec[] | undefined) ?? [];
+        if (!sample) sample = { keys: Object.keys(data), count: hist.length, first: hist[0] ? { direction: hist[0].direction, date_time: hist[0].date_time, sender: hist[0].sender, has_id: !!hist[0].message_id } : null };
+        for (const h of hist) {
+          if (String(h.direction ?? "").toLowerCase() !== "outbound") continue;
           const sender = (h.sender ?? {}) as Rec;
           const so = (sender.owner ?? {}) as Rec;
           const senderId = (so.type === "user" ? str(so.id) : null) ?? idByName.get(String(sender.display_name ?? "").toLowerCase()) ?? userId;
@@ -336,6 +345,7 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
     seconds: Math.round((Date.now() - started) / 1000),
     error: stored === 0 ? (errors[0] ?? null) : null,
     errors: errors.length,
+    sample,
   };
 }
 
