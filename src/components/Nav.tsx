@@ -51,6 +51,10 @@ export function Nav() {
         {icon(<><path d="M12 8v4l2.5 2.5" /><circle cx="12" cy="12" r="9" /></>)}
         Event log
       </a>
+      <a href="/settings/whatsapp" className={path.startsWith("/settings/whatsapp") ? "active" : ""}>
+        {icon(<><path d="M4 20l1.3-4A8 8 0 1 1 8 19z" /><path d="M9 10h6M9 13h4" /></>)}
+        WhatsApp
+      </a>
       <a href="/settings/quickbooks" className={path.startsWith("/settings/quickbooks") ? "active" : ""}>
         {icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></>)}
         QuickBooks
