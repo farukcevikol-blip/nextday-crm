@@ -89,6 +89,21 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
           <tbody>{matched.map((m) => <tr key={m.callId}><td style={{ whiteSpace: "nowrap" }}>{m.updatedAt.toLocaleString("en-US", { timeZone: "America/New_York" })}</td><td>{m.snippet}</td></tr>)}</tbody>
         </table>
       )}
+      {(() => {
+        // Field names of the latest Launch27 booking (scheduling fields shown with values).
+        const b = l27.find((w) => w.event === "booking_created" && w.body && typeof w.body === "object");
+        if (!b) return null;
+        const body = b.body as Record<string, unknown>;
+        const show = /date|time|team|freq|hour|duration|length|arriv|city|state|zip|service|extra|status|crew|provider|staff|assign/i;
+        return (
+          <details>
+            <summary>Launch27 booking fields (latest booking)</summary>
+            <pre style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>
+              {Object.entries(body).map(([k, v]) => `${k}: ${show.test(k) ? JSON.stringify(v)?.slice(0, 300) : typeof v}`).join("\n")}
+            </pre>
+          </details>
+        );
+      })()}
       <h1>Launch27 events</h1>
       <p style={{ color: "var(--muted)", marginTop: -8 }}>
         "Created by" must match an agent's "Name in Launch27" (Agents page) for the booking to count for that agent.
