@@ -1,5 +1,5 @@
 import { addDays, todayEastern } from "@/lib/calendar";
-import { syncZoomCallHistory } from "@/lib/callReport";
+import { syncZoomCallHistory, syncZoomSms } from "@/lib/callReport";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -12,5 +12,6 @@ export async function GET(req: Request) {
   if (secret ? auth !== `Bearer ${secret}` : !fromVercelCron) return new Response("Unauthorized", { status: 401 });
   const today = todayEastern();
   const r = await syncZoomCallHistory(addDays(today, -1), today);
-  return Response.json({ ok: !r.error, ...r });
+  const t = await syncZoomSms(addDays(today, -1), today).catch((e) => ({ stored: 0, sessions: 0, error: String(e) }));
+  return Response.json({ ok: !r.error, ...r, texts: t });
 }
