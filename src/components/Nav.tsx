@@ -16,6 +16,7 @@ const LINKS: { href: string; label: string; icon: ReactNode }[] = [
   { href: "/teams/performance", label: "Teams", icon: icon(<><circle cx="8" cy="8" r="3" /><circle cx="16" cy="8" r="3" /><path d="M2.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8M13.5 15c.8-.5 1.6-.8 2.5-.8 2.7 0 4.9 1.8 5.5 4.8" /></>) },
   { href: "/promotions", label: "Promotions", icon: icon(<><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" /><path d="M15 8.5a4 4 0 0 1 0 7M18 6a7.5 7.5 0 0 1 0 12" /></>) },
   { href: "/recordings", label: "Recordings", icon: icon(<><path d="M3 14v-2a9 9 0 0 1 18 0v2" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /></>) },
+  { href: "/reports", label: "Reports", icon: icon(<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>) },
   { href: "/agents", label: "Agents", icon: icon(<><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6" /></>) },
 ];
 
