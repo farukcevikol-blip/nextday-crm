@@ -266,7 +266,8 @@ export async function syncZoomCallHistory(fromDay: string, toDay: string) {
  * "SMS sent" webhook was on, or that Zoom did not deliver). Needs S2S scopes
  * phone:read:list_sms_sessions:admin + phone:read:sms_session:admin. Never touches leads.
  */
-export async function syncZoomSms(fromDay: string, toDay: string) {
+export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240_000) {
+  const started = Date.now();
   const { getZoomToken } = await import("./zoomApi");
   const token = await getZoomToken();
   const get = async (path: string, qs: Record<string, string>) => {
@@ -274,17 +275,24 @@ export async function syncZoomSms(fromDay: string, toDay: string) {
     if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
     return (await res.json()) as Rec;
   };
-  const owners = (await prisma.callLeg.findMany({ where: { ownerId: { not: null } }, distinct: ["ownerId"], select: { ownerId: true, ownerName: true } }));
+  /** Run `fn` over `items`, `n` at a time, until the time budget runs out. */
+  const pool = async <T,>(items: T[], n: number, fn: (x: T) => Promise<void>) => {
+    let i = 0;
+    await Promise.all(Array.from({ length: n }, async () => {
+      while (i < items.length && Date.now() - started < budgetMs) await fn(items[i++]);
+    }));
+  };
+  const owners = await prisma.callLeg.findMany({ where: { ownerId: { not: null } }, distinct: ["ownerId"], select: { ownerId: true, ownerName: true } });
   const agentIds = (await prisma.agent.findMany({ where: { zoomExtId: { not: null } }, select: { zoomExtId: true } })).map((a) => a.zoomExtId!);
   const users = [...new Set([...owners.map((o) => o.ownerId!), ...agentIds])];
   const idByName = new Map(owners.filter((o) => o.ownerName).map((o) => [o.ownerName!.toLowerCase(), o.ownerId!]));
   const range = { from: fromDay, to: toDay };
   const errors: string[] = [];
   const sessions = new Map<string, string>(); // session id -> user it was listed under
-  for (const userId of users) {
+  await pool(users, 6, async (userId) => {
     let next = "";
     try {
-      for (let page = 0; page < 20; page++) {
+      for (let page = 0; page < 40; page++) {
         const data = await get(`/phone/users/${encodeURIComponent(userId)}/sms/sessions`, { ...range, page_size: "50", ...(next ? { next_page_token: next } : {}) });
         for (const s of (data.sms_sessions as Rec[] | undefined) ?? []) if (str(s.session_id) && !sessions.has(String(s.session_id))) sessions.set(String(s.session_id), userId);
         next = str(data.next_page_token) ?? "";
@@ -292,11 +300,11 @@ export async function syncZoomSms(fromDay: string, toDay: string) {
       }
     } catch (e) {
       errors.push((e as Error).message);
-      if (errors.length >= 3) break; // e.g. missing scope
     }
-  }
+  });
   let stored = 0;
-  for (const [sessionId, userId] of sessions) {
+  let done = 0;
+  await pool([...sessions], 8, async ([sessionId, userId]) => {
     let next = "";
     try {
       for (let page = 0; page < 20; page++) {
@@ -315,12 +323,20 @@ export async function syncZoomSms(fromDay: string, toDay: string) {
         next = str(data.next_page_token) ?? "";
         if (!next) break;
       }
+      done++;
     } catch (e) {
       errors.push((e as Error).message);
-      if (errors.length >= 6) break;
     }
-  }
-  return { stored, sessions: sessions.size, error: stored === 0 ? (errors[0] ?? null) : null };
+  });
+  return {
+    stored,
+    sessions: sessions.size,
+    sessionsRead: done,
+    finished: done === sessions.size,
+    seconds: Math.round((Date.now() - started) / 1000),
+    error: stored === 0 ? (errors[0] ?? null) : null,
+    errors: errors.length,
+  };
 }
 
 // ---------- report ----------

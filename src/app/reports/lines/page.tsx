@@ -47,7 +47,7 @@ async function syncTexts() {
   try {
     const today = todayEastern();
     const r = await syncZoomSms(addDays(today, -29), today);
-    msg = r.error ? `Error from Zoom: ${r.error}` : `Synced ${r.stored} sent texts from Zoom (${r.sessions} conversations, last 30 days)`;
+    msg = r.error ? `Error from Zoom: ${r.error}` : `Synced ${r.stored} sent texts from Zoom (${r.sessionsRead} of ${r.sessions} conversations${r.finished ? "" : " — press again to continue"})`;
   } catch (e) {
     msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
   }
