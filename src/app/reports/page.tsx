@@ -1,7 +1,7 @@
 import { parseRange } from "@/lib/dateRange";
-import { label } from "@/lib/calendar";
+import { addDays, label, todayEastern } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
-import { calls, loadReport, talkSec, type Totals } from "@/lib/callReport";
+import { calls, loadReport, talkSec, zero, type Totals } from "@/lib/callReport";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -50,9 +50,12 @@ function Mini({ t }: { t?: Totals }) {
 /** Raporlama: every agent's calls and talk time per day, company and line (all companies on Zoom). */
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ days?: string; from?: string; to?: string; agent?: string }> }) {
   const sp = await searchParams;
-  const range = parseRange(sp);
+  const today = todayEastern();
+  const yesterday = addDays(today, -1);
+  // Default: today (like the daily sheet).
+  const range = parseRange(sp.from || sp.to || sp.days ? sp : { days: "1" });
   const { since, until, days, qs } = range;
-  const { legs, lines, names, agg } = await loadReport(since, until, sp.agent || undefined);
+  const { legs, lines, names, exts, texts, agg } = await loadReport(since, until, sp.agent || undefined);
   const agentQs = sp.agent ? `&agent=${encodeURIComponent(sp.agent)}` : "";
   const agentName = sp.agent ? names.get(sp.agent) ?? "Agent" : null;
 
@@ -63,6 +66,32 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const t = agg.total;
   const legById = new Map(legs.map((l) => [l.id, l]));
 
+  // Main table: per agent, per company: New calls, Existing calls, (Other calls), Texts.
+  const MAIN = ["Next Day Cleaning", "Fast Maid", "Noble"];
+  const seen = new Set<string>([...agg.merged.map((m) => m.company), ...[...texts.keys()].map((k) => k.split("|")[1])]);
+  const companies = [...MAIN, ...[...seen].filter((c) => !MAIN.includes(c)).sort((a, b) => Number(a.startsWith("Direct")) - Number(b.startsWith("Direct")) || a.localeCompare(b))];
+  const cell = (agent: string, company: string, kind: string) => agg.byAgentCompanyKind.get(`${agent}|${company}|${kind}`);
+  const otherKinds = ["general", "direct"];
+  const other = (agent: string, company: string) => {
+    const t = otherKinds.map((k) => cell(agent, company, k)).filter((x): x is Totals => !!x);
+    return t.length ? t.reduce((a, b) => ({ inCalls: a.inCalls + b.inCalls, inSec: a.inSec + b.inSec, outCalls: a.outCalls + b.outCalls, outConnected: a.outConnected + b.outConnected, outSec: a.outSec + b.outSec, missed: a.missed + b.missed })) : undefined;
+  };
+  const allAgents = [...new Set([...agg.byAgent.keys(), ...[...texts.keys()].map((k) => k.split("|")[0])])].sort((a, b) => (names.get(a) ?? "").localeCompare(names.get(b) ?? ""));
+  const unknownCompany = (c: string) => c.startsWith("Direct line");
+  const hasOther = new Map(companies.map((c) => [c, !unknownCompany(c) && allAgents.some((a) => other(a, c))]));
+  const textCount = (agent: string, company: string) => texts.get(`${agent}|${company}`) ?? 0;
+
+  // Daily sheet: agents as columns, ordered by extension number.
+  const textsByAgent = (a: string) => [...texts].filter(([k]) => k.startsWith(`${a}|`)).reduce((n, [, v]) => n + v, 0);
+  const agentCols = [...allAgents].sort((a, b) => (Number(exts.get(a)) || 9999) - (Number(exts.get(b)) || 9999) || (names.get(a) ?? "").localeCompare(names.get(b) ?? ""));
+  const singleDay = days === 1 ? today : range.from && range.from === range.to ? range.from : null;
+  const fmtDay = (d: string) => label(d, { month: "numeric", day: "numeric", year: "numeric" });
+  const periodTitle = singleDay ? fmtDay(singleDay) : range.from ? `${fmtDay(range.from)} – ${fmtDay(range.to!)}` : `Last ${days} days`;
+  const COLORS: Record<string, string> = { "Fast Maid": "#dbe8fb", "Next Day Cleaning": "#dcf1dc", Noble: "#f9d9d9", Shiny: "#fdf0c8" };
+  const companyCards = companies
+    .map((c) => [c, agg.companyIn.get(c) ?? { inbound: new Set<string>(), newAns: new Set<string>(), existingAns: new Set<string>() }] as const)
+    .filter(([c, ci]) => MAIN.includes(c) || ci.inbound.size > 0);
+
   return (
     <>
       <h1>Reports{agentName ? ` · ${agentName}` : ""}</h1>
@@ -71,9 +100,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </p>
       <div className="range-bar">
         <div className="pills">
-          {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => (
+          {singleDay && <a href={`/reports?from=${addDays(singleDay, -1)}&to=${addDays(singleDay, -1)}${agentQs}`} title="Previous day">←</a>}
+          <a href={`/reports?days=1${agentQs}`} className={days === 1 ? "active" : ""}>Today</a>
+          <a href={`/reports?from=${yesterday}&to=${yesterday}${agentQs}`} className={range.from === yesterday && range.to === yesterday ? "active" : ""}>Yesterday</a>
+          {[[7, "Last 7 days"], [30, "Last 30 days"]].map(([d, l]) => (
             <a key={d} href={`/reports?days=${d}${agentQs}`} className={days === d ? "active" : ""}>{l}</a>
           ))}
+          {singleDay && singleDay < today && <a href={`/reports?from=${addDays(singleDay, 1)}&to=${addDays(singleDay, 1)}${agentQs}`} title="Next day">→</a>}
         </div>
         <form action="/reports" method="get" className="range-form">
           {sp.agent && <input type="hidden" name="agent" value={sp.agent} />}
@@ -88,18 +121,118 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <a href={`/reports/export?${qs}${agentQs}`}>Download CSV</a>
       </div>
 
-      <div className="stats">
-        <div className="stat"><div className="label">Calls</div><div className="value">{calls(t)}</div></div>
-        <div className="stat"><div className="label">Incoming (answered)</div><div className="value">{t.inCalls}</div><div className="muted-s">{hm(t.inSec)}</div></div>
-        <div className="stat"><div className="label">Outgoing</div><div className="value">{t.outCalls}</div><div className="muted-s">{t.outConnected} connected · {hm(t.outSec)}</div></div>
-        <div className="stat"><div className="label">Talk time</div><div className="value">{hm(talkSec(t))}</div><div className="muted-s">avg {avg(t)}</div></div>
-        <div className="stat"><div className="label">Missed rings</div><div className="value" style={{ color: t.missed ? "#c62828" : undefined }}>{t.missed}</div></div>
+      <h2 style={{ textAlign: "center", fontSize: 26, margin: "6px 0 14px" }}>{periodTitle}</h2>
+      <div style={{ overflowX: "auto", marginBottom: 18 }}>
+        <table>
+          <thead>
+            <tr>
+              <th style={{ textAlign: "left" }} />
+              {agentCols.map((a) => <th key={a} style={{ textAlign: "center", color: "#101828", fontSize: 13 }}>{names.get(a)}<div style={{ fontWeight: 400, color: "var(--muted)" }}>{exts.get(a) ?? ""}</div></th>)}
+              <th style={{ textAlign: "center", color: "#101828", fontSize: 13 }}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {([
+              ["Inbound calls (answered)", (x: Totals) => x.inCalls, true],
+              ["Outbound calls", (x: Totals) => x.outCalls, true],
+              ["Sent texts", null, true],
+              ["Talk time", (x: Totals) => talkSec(x), false],
+              ["Missed rings", (x: Totals) => x.missed, false],
+            ] as [string, ((x: Totals) => number) | null, boolean][]).map(([rowLabel, f, bold]) => {
+              const val = (a: string) => (f ? f(agg.byAgent.get(a) ?? zero()) : textsByAgent(a));
+              const fmt = (v: number) => (rowLabel === "Talk time" ? (v ? hm(v) : "–") : v || "–");
+              const sumAll = agentCols.reduce((n, a) => n + val(a), 0);
+              return (
+                <tr key={rowLabel}>
+                  <td style={{ fontWeight: bold ? 600 : 400, color: bold ? undefined : "var(--muted)" }}>{rowLabel}</td>
+                  {agentCols.map((a) => <td key={a} style={{ textAlign: "center", fontWeight: bold ? 700 : 400, fontSize: bold ? 16 : 14, color: bold ? undefined : "var(--muted)" }}>{fmt(val(a))}</td>)}
+                  <td style={{ textAlign: "center", fontWeight: 700, background: "#f9fafb" }}>{fmt(sumAll)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
 
-      {legs.length === 0 ? (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14, marginBottom: 28 }}>
+        {companyCards.map(([c, ci]) => (
+          <div key={c} className="card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
+            <div style={{ background: COLORS[c] ?? "#f2f4f7", padding: "10px 16px", fontWeight: 700 }}>{c}</div>
+            <div style={{ padding: "8px 16px 12px" }}>
+              {[["Inbound calls", ci.inbound.size, true], ["New calls (answered)", ci.newAns.size, false], ["Existing calls (answered)", ci.existingAns.size, false]].map(([l, v, big]) => (
+                <div key={String(l)} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", borderBottom: "1px solid var(--line)" }}>
+                  <span style={{ fontWeight: big ? 600 : 400 }}>{l}</span>
+                  <strong style={{ fontSize: big ? 20 : 16 }}>{v}</strong>
+                </div>
+              ))}
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "5px 0" }}>
+                <span>Sent texts</span>
+                <strong style={{ fontSize: 16 }}>{[...texts].filter(([k]) => k.endsWith(`|${c}`)).reduce((n, [, v]) => n + v, 0)}</strong>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {legs.length === 0 && texts.size === 0 ? (
         <p className="muted-s">No calls in this period. If this is the first time, open <a href="/reports/lines">Lines &amp; companies</a> and press “Load past calls”.</p>
       ) : (
         <>
+      <h2>Calls and texts per agent</h2>
+          <p className="muted-s" style={{ marginTop: -8 }}>Calls = answered incoming + outgoing. Hover a number to see incoming/outgoing and minutes.</p>
+          <div style={{ overflowX: "auto", marginBottom: 28 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th rowSpan={2} style={{ textAlign: "left", verticalAlign: "bottom" }}>Agent</th>
+                  {companies.map((c) => (
+                    <th key={c} colSpan={unknownCompany(c) ? 2 : hasOther.get(c) ? 4 : 3} style={{ textAlign: "center", borderLeft: "2px solid var(--line)", color: "#101828", fontSize: 13 }}>{c}</th>
+                  ))}
+                </tr>
+                <tr>
+                  {companies.flatMap((c) =>
+                    (unknownCompany(c) ? ["Calls", "Texts"] : ["New calls", "Existing calls", ...(hasOther.get(c) ? ["Other calls"] : []), "Texts"]).map((h, i) => (
+                      <th key={`${c}${h}`} style={{ ...r, ...(i === 0 ? { borderLeft: "2px solid var(--line)" } : {}) }}>{h}</th>
+                    )),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {[...allAgents, "__total"].map((a) => {
+                  const isTotal = a === "__total";
+                  const sum = (f: (agent: string) => Totals | undefined) => {
+                    const list = (isTotal ? allAgents : [a]).map(f).filter((x): x is Totals => !!x);
+                    return list.length ? list.reduce((x, y) => ({ inCalls: x.inCalls + y.inCalls, inSec: x.inSec + y.inSec, outCalls: x.outCalls + y.outCalls, outConnected: x.outConnected + y.outConnected, outSec: x.outSec + y.outSec, missed: x.missed + y.missed })) : undefined;
+                  };
+                  const tx = (c: string) => (isTotal ? allAgents : [a]).reduce((n, ag) => n + textCount(ag, c), 0);
+                  const Num = ({ t, first }: { t?: Totals; first?: boolean }) => (
+                    <td style={{ ...r, ...(first ? { borderLeft: "2px solid var(--line)" } : {}), ...(t && calls(t) ? {} : { color: "#c0c5cc" }) }}
+                      title={t ? `Incoming ${t.inCalls} (${mins(t.inSec)} min) · Outgoing ${t.outCalls}, ${t.outConnected} connected (${mins(t.outSec)} min)` : undefined}>
+                      {t && calls(t) ? <strong>{calls(t)}</strong> : 0}
+                    </td>
+                  );
+                  return (
+                    <tr key={a} style={isTotal ? { background: "#f9fafb" } : undefined}>
+                      <td>{isTotal ? <strong>Total</strong> : <a href={`/reports?${qs}&agent=${encodeURIComponent(a)}`}>{names.get(a)}</a>}</td>
+                      {companies.flatMap((c) =>
+                        unknownCompany(c)
+                          ? [<Num key={`${c}calls`} first t={sum((ag) => cell(ag, c, "direct"))} />, <td key={`${c}tx`} style={r}>{tx(c) || <span style={{ color: "#c0c5cc" }}>0</span>}</td>]
+                          : [
+                              <Num key={`${c}new`} first t={sum((ag) => cell(ag, c, "new"))} />,
+                              <Num key={`${c}ex`} t={sum((ag) => cell(ag, c, "existing"))} />,
+                              ...(hasOther.get(c) ? [<Num key={`${c}o`} t={sum((ag) => other(ag, c))} />] : []),
+                              <td key={`${c}tx`} style={r}>{tx(c) ? <strong>{tx(c)}</strong> : <span style={{ color: "#c0c5cc" }}>0</span>}</td>,
+                            ],
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <details>
+          <summary style={{ cursor: "pointer", fontWeight: 600, marginBottom: 16 }}>More detail: minutes, day by day, every line</summary>
           {!agentName && (
             <>
               <h2>Agents</h2>
@@ -175,6 +308,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </div>
+
+          </details>
 
           {agentName && (
             <>

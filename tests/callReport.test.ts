@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, guessLine, legLine, parseCallLegs, type LineInfo } from "@/lib/callReport";
+import { aggregate, classify, guessLine, legLine, parseCallLegs, parseSms, type LineInfo } from "@/lib/callReport";
 
 const ev = (event: string, user: string, r: Record<string, unknown>) => ({ event, payload: { object: { user_id: user, call_logs: [r] } } });
 
@@ -41,5 +41,21 @@ describe("call report", () => {
     expect(agg.byAgent.get("u2")?.missed).toBe(1);
     expect(agg.byGroup.get("Fast Maid · New customers")?.outCalls).toBe(1);
     expect(agg.byDayAgent.get("2026-12-14|u1")?.inCalls).toBe(1);
+  });
+});
+
+describe("call report texts and companies", () => {
+  it("reads a Zoom sms_sent event (queue member counts as sender)", () => {
+    const sms = parseSms({ event: "phone.sms_sent", payload: { object: { message_id: "m1", date_time: "2026-12-14T15:00:00Z", owner: { type: "callQueue", id: "q1", sms_sender_user_id: "u1" }, sender: { phone_number: "+12026157744", display_name: "Next Day" }, to_members: [{ phone_number: "+17035550001" }], message: "hi" } } });
+    expect(sms).toEqual({ id: "m1", ownerId: "u1", ownerName: "Next Day", lineKey: "n:+12026157744", customerNumber: "+17035550001", sentAt: new Date("2026-12-14T15:00:00Z") });
+    expect(parseSms({ event: "phone.sms_sent", payload: { object: { message_id: "m2", date_time: "2026-12-14T15:00:00Z", sender: { phone_number: "+12026157744" }, failure_reason: "blocked" } } })).toBeNull();
+  });
+
+  it("splits each agent's calls into company + new/existing", () => {
+    const legs = parseCallLegs(ev("phone.caller_call_history_completed", "u1", { id: "x", call_id: "c9", direction: "outbound", caller_did_number: "+12026157744", callee_number: "+17035550002", call_result: "answered", duration: 30, start_time: "2026-12-14T16:00:00Z" }));
+    const lines = new Map<string, LineInfo>([["n:+12026157744", { company: "Next Day Cleaning", kind: "general" }]]);
+    const agg = aggregate(legs, lines, new Set(), new Map([["+17035550002", { company: "Next Day Cleaning", kind: "existing" }]]));
+    expect(agg.byAgentCompanyKind.get("u1|Next Day Cleaning|existing")?.outCalls).toBe(1);
+    expect(classify(legs[0], lines.get("n:+12026157744"), new Set())).toEqual({ company: "Next Day Cleaning", kind: "general" });
   });
 });

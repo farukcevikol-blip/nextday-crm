@@ -383,6 +383,7 @@ model CallLeg {
   callId         String? // Zoom call_id shared by all legs of one call
   ownerId        String? // Zoom user who owns this leg (the agent)
   ownerName      String?
+  ownerExt       String? // the agent's extension number, e.g. 804
   direction      String // inbound | outbound
   answered       Boolean  @default(false)
   durationSec    Int      @default(0)
@@ -406,4 +407,17 @@ model PhoneLine {
   kind      String? // new | existing | general | direct | ignore
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// A text an agent sent from Zoom Phone (event phone.sms_sent), for the Reports page. No message text is kept.
+model SmsLog {
+  id             String   @id // Zoom message_id
+  ownerId        String? // Zoom user who sent it
+  ownerName      String?
+  lineKey        String // n:<sender number>
+  customerNumber String?
+  sentAt         DateTime
+  createdAt      DateTime @default(now())
+
+  @@index([sentAt])
 }

@@ -15,6 +15,7 @@ export interface LegInput {
   callId: string | null;
   ownerId: string | null;
   ownerName: string | null;
+  ownerExt: string | null;
   direction: "inbound" | "outbound";
   answered: boolean;
   durationSec: number;
@@ -86,6 +87,7 @@ export function parseCallLegs(body: Rec): LegInput[] {
       callId: str(r.call_id),
       ownerId: ownerId ?? (ownerIsCallee ? str(r.callee_ext_id) : str(r.caller_ext_id)),
       ownerName,
+      ownerExt: ownerIsCallee ? str(r.callee_ext_number) : str(r.caller_ext_number),
       direction,
       answered,
       durationSec: answered ? callDuration(r, true) : 0,
@@ -153,7 +155,7 @@ export async function backfillCallLegs() {
   let cursor: string | undefined;
   for (;;) {
     const events = await prisma.webhookEvent.findMany({
-      where: { source: "zoom", event: { in: [...ZOOM_CALL_EVENTS] } },
+      where: { source: "zoom", event: { in: [...ZOOM_CALL_EVENTS, ...ZOOM_SMS_EVENTS] } },
       orderBy: { id: "asc" },
       take: 300,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -167,9 +169,54 @@ export async function backfillCallLegs() {
       await prisma.callLeg.createMany({ data: fresh, skipDuplicates: true });
     }
     legs += fresh.length;
+    for (const e of events) if (e.event && ZOOM_SMS_EVENTS.has(e.event)) await recordSms(e.body as Rec);
     cursor = events[events.length - 1].id;
   }
   return legs;
+}
+
+export const ZOOM_SMS_EVENTS = new Set(["phone.sms_sent"]);
+
+export interface SmsInput {
+  id: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  lineKey: string;
+  customerNumber: string | null;
+  sentAt: Date;
+}
+
+/** phone.sms_sent: who sent it (a queue member counts as themselves), from which number, to whom. */
+export function parseSms(body: Rec): SmsInput | null {
+  if (!ZOOM_SMS_EVENTS.has(String(body.event ?? ""))) return null;
+  const o = ((body.payload as Rec | undefined)?.object ?? {}) as Rec;
+  const owner = (o.owner ?? {}) as Rec;
+  const sender = (o.sender ?? {}) as Rec;
+  const to = (Array.isArray(o.to_members) ? (o.to_members as Rec[]) : [])[0] ?? {};
+  const id = str(o.message_id);
+  const at = str(o.date_time);
+  const from = external(sender.phone_number);
+  if (!id || !at || str(o.failure_reason)) return null;
+  return {
+    id,
+    ownerId: str(owner.sms_sender_user_id) ?? str(sender.id) ?? (owner.type === "user" ? str(owner.id) : null),
+    ownerName: str(sender.display_name),
+    lineKey: from ? `n:${from}` : "internal",
+    customerNumber: external(to.phone_number),
+    sentAt: new Date(at),
+  };
+}
+
+/** Called from the Zoom webhook for phone.sms_sent. Never throws. */
+export async function recordSms(body: Rec) {
+  try {
+    const sms = parseSms(body);
+    if (!sms) return;
+    await prisma.phoneLine.createMany({ data: [{ key: sms.lineKey, name: sms.lineKey.slice(2) || null, ...guessLine(sms.lineKey, null) }], skipDuplicates: true });
+    await prisma.smsLog.upsert({ where: { id: sms.id }, update: {}, create: sms });
+  } catch (e) {
+    console.error("call report: could not store sms", e);
+  }
 }
 
 // ---------- report ----------
@@ -210,18 +257,32 @@ export const kindLabel = (k: string | null) => KINDS.find(([v]) => v === k)?.[1]
 export type CustomerMap = Map<string, LineInfo>;
 
 /**
- * Label of the company+line group a leg counts under, e.g. "Fast Maid · New customers".
- * Calls on a main line or an agent's direct line take the company and new/existing type of the
- * customer's number when it called in before through a company's New/Existing queue.
+ * Company and customer type a leg counts under. Calls on a main line or an agent's direct line
+ * take the company and new/existing type of the customer's number when it called in before
+ * through a company's New/Existing queue (or is a Next Day lead/customer).
  */
-export function groupOf(leg: ReportLeg & { customerNumber?: string | null }, line: LineInfo | undefined, directNdc: Set<string>, customers: CustomerMap = new Map()): string | null {
+export function classify(
+  leg: ReportLeg,
+  line: LineInfo | undefined,
+  directNdc: Set<string>,
+  customers: CustomerMap = new Map(),
+): { company: string; kind: string } | null {
   if (!line || line.kind === "ignore") return null;
-  if (line.kind === "new" || line.kind === "existing") return `${line.company ?? "Company not set"} · ${kindLabel(line.kind)}`;
+  if (line.kind === "new" || line.kind === "existing") return { company: line.company ?? "Company not set", kind: line.kind };
   const cust = leg.customerNumber ? customers.get(leg.customerNumber) : undefined;
   const company = line.company ?? (leg.callId && directNdc.has(leg.callId) ? "Next Day Cleaning" : null) ?? cust?.company ?? null;
-  if (!company) return "Direct line (company unknown)";
-  if (cust && cust.company === company) return `${company} · ${kindLabel(cust.kind)}`;
-  return `${company} · ${kindLabel(line.kind)}`;
+  if (!company) return { company: "Direct line (company unknown)", kind: "direct" };
+  if (cust && cust.company === company && cust.kind) return { company, kind: cust.kind };
+  return { company, kind: line.kind ?? "general" };
+}
+
+export const groupLabel = (c: { company: string; kind: string }) =>
+  c.kind === "direct" && c.company.startsWith("Direct line") ? c.company : `${c.company} · ${kindLabel(c.kind)}`;
+
+/** Label of the company+line group a leg counts under, e.g. "Fast Maid · New customers". */
+export function groupOf(leg: ReportLeg, line: LineInfo | undefined, directNdc: Set<string>, customers: CustomerMap = new Map()): string | null {
+  const c = classify(leg, line, directNdc, customers);
+  return c ? groupLabel(c) : null;
 }
 
 export const easternDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -232,14 +293,15 @@ export const easternDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone:
  * they did not answer; outgoing = every call they dialed (connected = the other side picked up).
  */
 export function aggregate(legs: ReportLeg[], lines: Map<string, LineInfo>, directNdc: Set<string>, customers: CustomerMap = new Map()) {
-  type Merged = { leg: ReportLeg; group: string; answered: boolean; sec: number };
+  type Merged = { leg: ReportLeg; group: string; company: string; kind: string; answered: boolean; sec: number };
   const merged = new Map<string, Merged>();
   for (const leg of legs) {
-    const group = groupOf(leg, lines.get(leg.lineKey), directNdc, customers);
-    if (!group) continue;
+    const c = classify(leg, lines.get(leg.lineKey), directNdc, customers);
+    if (!c) continue;
+    const group = groupLabel(c);
     const k = `${leg.ownerId ?? leg.ownerName}|${leg.callId ?? leg.id}|${leg.direction}`;
     const m = merged.get(k);
-    if (!m) merged.set(k, { leg, group, answered: leg.answered, sec: leg.durationSec });
+    if (!m) merged.set(k, { leg, group, company: c.company, kind: c.kind, answered: leg.answered, sec: leg.durationSec });
     else {
       m.answered ||= leg.answered;
       m.sec = Math.max(m.sec, leg.durationSec);
@@ -251,6 +313,9 @@ export function aggregate(legs: ReportLeg[], lines: Map<string, LineInfo>, direc
   const byDayAgent = new Map<string, Totals>(); // day|agent
   const byDay = new Map<string, Totals>();
   const byDayAgentGroup = new Map<string, Totals>(); // day|agent|group
+  const byAgentCompanyKind = new Map<string, Totals>(); // agent|company|kind
+  // Per company, distinct phone calls (not per agent): every inbound call, and the answered New / Existing ones.
+  const companyIn = new Map<string, { inbound: Set<string>; newAns: Set<string>; existingAns: Set<string> }>();
   const total = zero();
   const add = (map: Map<string, Totals>, key: string, m: Merged) => {
     if (!map.has(key)) map.set(key, zero());
@@ -276,8 +341,17 @@ export function aggregate(legs: ReportLeg[], lines: Map<string, LineInfo>, direc
     add(byDayAgent, `${day}|${agent}`, m);
     add(byDay, day, m);
     add(byDayAgentGroup, `${day}|${agent}|${m.group}`, m);
+    add(byAgentCompanyKind, `${agent}|${m.company}|${m.kind}`, m);
+    if (m.leg.direction === "inbound") {
+      if (!companyIn.has(m.company)) companyIn.set(m.company, { inbound: new Set(), newAns: new Set(), existingAns: new Set() });
+      const ci = companyIn.get(m.company)!;
+      const id = m.leg.callId ?? m.leg.id;
+      ci.inbound.add(id);
+      if (m.answered && m.kind === "new") ci.newAns.add(id);
+      if (m.answered && m.kind === "existing") ci.existingAns.add(id);
+    }
   }
-  return { total, byAgent, byGroup, byAgentGroup, byDayAgent, byDay, byDayAgentGroup, merged: [...merged.values()] };
+  return { companyIn, byAgentCompanyKind, total, byAgent, byGroup, byAgentGroup, byDayAgent, byDay, byDayAgentGroup, merged: [...merged.values()] };
 }
 
 /** Load legs, line settings and agent names for a period. */
@@ -298,11 +372,36 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
   const agents = await prisma.agent.findMany({ where: { zoomExtId: { not: null } }, select: { name: true, zoomExtId: true } });
   const crmName = new Map(agents.map((a) => [a.zoomExtId!, a.name]));
   const names = new Map<string, string>();
+  const exts = new Map<string, string>(); // agent -> extension number
+  for (const l of legs) if (l.ownerExt) exts.set(l.ownerId ?? l.ownerName ?? "?", l.ownerExt);
   for (const l of legs) {
     const k = l.ownerId ?? l.ownerName ?? "?";
     if (!names.has(k)) names.set(k, (l.ownerId && crmName.get(l.ownerId)) || l.ownerName || "Unknown");
   }
-  return { legs, lines, directNdc, names, agg: aggregate(legs, lines, directNdc, customers) };
+  // Texts: Zoom Phone SMS (all companies) + texts sent from the CRM (Next Day; agent of the quote/lead).
+  const texts = new Map<string, number>(); // agent|company
+  const addText = (agent: string, company: string) => texts.set(`${agent}|${company}`, (texts.get(`${agent}|${company}`) ?? 0) + 1);
+  const sms = await prisma.smsLog.findMany({ where: { sentAt: { gte: since, lt: until }, ...(ownerId ? { ownerId } : {}) } });
+  for (const m of sms) {
+    const c = classify({ id: m.id, callId: null, ownerId: m.ownerId, ownerName: m.ownerName, direction: "outbound", answered: true, durationSec: 0, startedAt: m.sentAt, lineKey: m.lineKey, customerNumber: m.customerNumber }, lines.get(m.lineKey), directNdc, customers);
+    if (!c) continue;
+    const k = m.ownerId ?? m.ownerName ?? "?";
+    if (!names.has(k)) names.set(k, (m.ownerId && crmName.get(m.ownerId)) || m.ownerName || "Unknown");
+    addText(k, c.company);
+  }
+  const crmTexts = await prisma.message.findMany({
+    where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since, lt: until }, leadId: { not: null } },
+    select: { quote: { select: { agent: { select: { id: true, name: true, zoomExtId: true } } } }, lead: { select: { agent: { select: { id: true, name: true, zoomExtId: true } } } } },
+  });
+  for (const t of crmTexts) {
+    const a = t.quote?.agent ?? t.lead?.agent;
+    if (!a) continue;
+    const k = a.zoomExtId ?? `crm:${a.id}`;
+    if (ownerId && k !== ownerId) continue;
+    if (!names.has(k)) names.set(k, a.name);
+    addText(k, "Next Day Cleaning");
+  }
+  return { legs, lines, directNdc, names, exts, texts, agg: aggregate(legs, lines, directNdc, customers) };
 }
 
 /** Phone number -> company + new/existing, from queue calls (latest wins), then Next Day leads/customers. */
