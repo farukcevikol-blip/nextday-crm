@@ -224,6 +224,51 @@ export async function recordSms(body: Rec) {
  * calls, read GET /phone/users/{id}/call_history (S2S app scope phone:read:list_call_logs:admin)
  * and store each leg like a webhook would. Read only towards Zoom; changes no leads or CRM calls.
  */
+/** Zoom's account call log (GET /phone/call_logs): every call once, incl. ones that never reached an agent. */
+export async function syncZoomAccountCalls(fromDay: string, toDay: string) {
+  const { getZoomToken } = await import("./zoomApi");
+  const token = await getZoomToken();
+  let next = "";
+  let stored = 0;
+  for (let page = 0; page < 100; page++) {
+    const qs = new URLSearchParams({ from: fromDay, to: toDay, page_size: "300", type: "all", ...(next ? { next_page_token: next } : {}) });
+    const res = await fetch(`https://api.zoom.us/v2/phone/call_logs?${qs}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    if (res.status === 429) {
+      await new Promise((r) => setTimeout(r, 1500));
+      page--;
+      continue;
+    }
+    if (!res.ok) return { stored, error: `${res.status} ${(await res.text()).slice(0, 160)}` };
+    const data = (await res.json()) as { call_logs?: Rec[]; next_page_token?: string };
+    const rows = (data.call_logs ?? []).flatMap((r) => {
+      const id = str(r.id);
+      const at = str(r.date_time);
+      const dir = str(r.direction);
+      if (!id || !at || (dir !== "inbound" && dir !== "outbound")) return [];
+      const num = external(dir === "inbound" ? (r.callee_did_number ?? r.callee_number) : r.caller_number);
+      const name = str(dir === "inbound" ? r.callee_name : r.caller_name);
+      return [{ id, callId: str(r.call_id), direction: dir, lineKey: num ? `n:${num}` : "internal", result: str(r.result), durationSec: Number(r.duration) || 0, startedAt: new Date(at), name }];
+    });
+    const seen = new Map(rows.filter((r) => r.lineKey !== "internal").map((r) => [r.lineKey, r.name]));
+    if (seen.size)
+      await prisma.phoneLine.createMany({
+        data: [...seen].map(([key, name]) => {
+          // A company number has the company's name in Zoom (e.g. "NextDay New"); else it's an agent's direct line.
+          const byName = guessLine("q:", name);
+          return { key, name: name ?? key.slice(2), ...(byName.company ? byName : guessLine(key, name)) };
+        }),
+        skipDuplicates: true,
+      });
+    if (rows.length) {
+      await prisma.zoomCall.createMany({ data: rows.map(({ name: _n, ...r }) => r), skipDuplicates: true });
+      stored += rows.length;
+    }
+    next = data.next_page_token ?? "";
+    if (!next) break;
+  }
+  return { stored, error: null as string | null };
+}
+
 export async function syncZoomCallHistory(fromDay: string, toDay: string) {
   const { getZoomToken } = await import("./zoomApi");
   const token = await getZoomToken();
@@ -258,7 +303,8 @@ export async function syncZoomCallHistory(fromDay: string, toDay: string) {
     }
     if (errors.length >= 3) break; // e.g. missing scope: stop early
   }
-  return { stored, users: owners.length, error: errors[0] ?? null };
+  const acct = await syncZoomAccountCalls(fromDay, toDay).catch((e) => ({ stored: 0, error: String(e) }));
+  return { stored, users: owners.length, accountCalls: acct.stored, error: errors[0] ?? acct.error ?? null };
 }
 
 /**
@@ -537,7 +583,22 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
     if (!names.has(k)) names.set(k, a.name);
     addText(k, "Next Day Cleaning");
   }
-  return { legs, lines, directNdc, names, exts, texts, agg: aggregate(legs, lines, directNdc, customers) };
+  const agg = aggregate(legs, lines, directNdc, customers);
+  // Company inbound totals: Zoom's account call log counts every call to a company number, also the ones
+  // that hung up in the phone menu before ringing an agent (those have no agent leg).
+  if (!ownerId) {
+    const acct = await prisma.zoomCall.findMany({ where: { direction: "inbound", startedAt: { gte: since, lt: until } }, select: { id: true, lineKey: true } });
+    if (acct.length) {
+      for (const ci of agg.companyIn.values()) ci.inbound.clear();
+      for (const a of acct) {
+        const company = lines.get(a.lineKey)?.company;
+        if (!company) continue;
+        if (!agg.companyIn.has(company)) agg.companyIn.set(company, { inbound: new Set(), newAns: new Set(), existingAns: new Set() });
+        agg.companyIn.get(company)!.inbound.add(a.id);
+      }
+    }
+  }
+  return { legs, lines, directNdc, names, exts, texts, agg };
 }
 
 /** Phone number -> company + new/existing, from queue calls (latest wins), then Next Day leads/customers. */

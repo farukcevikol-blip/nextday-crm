@@ -421,3 +421,17 @@ model SmsLog {
 
   @@index([sentAt])
 }
+
+/// Zoom account call log: one row per call (also calls that hung up in the phone menu), for company totals.
+model ZoomCall {
+  id          String   @id // Zoom call log id
+  callId      String?
+  direction   String // inbound | outbound
+  lineKey     String // n:<company number dialed> (inbound) or n:<caller ID> (outbound)
+  result      String?
+  durationSec Int      @default(0)
+  startedAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([startedAt])
+}
