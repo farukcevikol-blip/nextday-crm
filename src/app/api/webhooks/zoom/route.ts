@@ -8,6 +8,7 @@ import {
   ZOOM_RECORDING_EVENTS,
 } from "@/lib/zoom";
 import { ingestZoomCall, ingestZoomRecording, logWebhookEvent } from "@/lib/ingest";
+import { recordCallLegs, recordSms, ZOOM_SMS_EVENTS } from "@/lib/callReport";
 
 export async function POST(req: Request) {
   const secret = process.env.ZOOM_WEBHOOK_SECRET;
@@ -41,7 +42,14 @@ export async function POST(req: Request) {
     for (const r of recs) if (await ingestZoomRecording(r)) kept++;
     return NextResponse.json({ recordings: kept });
   }
+  if (ZOOM_SMS_EVENTS.has(body.event)) {
+    await recordSms(body); // Reports page only
+    return NextResponse.json({ sms: true });
+  }
   if (!ZOOM_CALL_EVENTS.has(body.event)) return NextResponse.json({ ignored: body.event });
+
+  // Reports page: all companies' calls, kept apart from leads/KPIs (never throws).
+  await recordCallLegs(body);
 
   const calls = parseZoomCallEvent(body);
   let kept = 0;
