@@ -428,6 +428,7 @@ model ZoomCall {
   callId      String?
   direction   String // inbound | outbound
   lineKey     String // n:<company number dialed> (inbound) or n:<caller ID> (outbound)
+  customerNumber String? // the customer's number (caller on inbound, callee on outbound)
   result      String?
   durationSec Int      @default(0)
   startedAt   DateTime

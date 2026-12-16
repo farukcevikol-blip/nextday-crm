@@ -248,7 +248,8 @@ export async function syncZoomAccountCalls(fromDay: string, toDay: string) {
       if (!id || !at || (dir !== "inbound" && dir !== "outbound")) return [];
       const num = external(dir === "inbound" ? (r.callee_did_number ?? r.callee_number) : r.caller_number);
       const name = str(dir === "inbound" ? r.callee_name : r.caller_name);
-      return [{ id, callId: str(r.call_id), direction: dir, lineKey: num ? `n:${num}` : "internal", result: str(r.result), durationSec: Number(r.duration) || 0, startedAt: new Date(at), name }];
+      const customerNumber = external(dir === "inbound" ? r.caller_number : r.callee_number);
+      return [{ id, callId: str(r.call_id), direction: dir, lineKey: num ? `n:${num}` : "internal", customerNumber, result: str(r.result), durationSec: Number(r.duration) || 0, startedAt: new Date(at), name }];
     });
     const seen = new Map(rows.filter((r) => r.lineKey !== "internal").map((r) => [r.lineKey, r.name]));
     if (seen.size)
@@ -261,6 +262,8 @@ export async function syncZoomAccountCalls(fromDay: string, toDay: string) {
         skipDuplicates: true,
       });
     if (rows.length) {
+      // Rows stored before customerNumber existed are replaced once.
+      await prisma.zoomCall.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, customerNumber: null } });
       await prisma.zoomCall.createMany({ data: rows.map(({ name: _n, ...r }) => r), skipDuplicates: true });
       stored += rows.length;
     }
@@ -588,14 +591,47 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
   // Company inbound totals: Zoom's account call log counts every call to a company number, also the ones
   // that hung up in the phone menu before ringing an agent (those have no agent leg).
   if (!ownerId) {
-    const acct = await prisma.zoomCall.findMany({ where: { direction: "inbound", startedAt: { gte: since, lt: until } }, select: { id: true, lineKey: true } });
+    const acct = await prisma.zoomCall.findMany({
+      where: { direction: "inbound", startedAt: { gte: since, lt: until } },
+      select: { id: true, callId: true, lineKey: true, customerNumber: true },
+    });
     if (acct.length) {
-      for (const ci of agg.companyIn.values()) ci.inbound.clear();
+      // Every inbound call is New or Existing: the New/Existing queue it went through, else what the
+      // CRM knows about the caller (earlier queue calls, Next Day customers/leads), else whether they
+      // called this company before, else New.
+      const queueKind = new Map<string, string>(); // callId -> new | existing
+      for (const l of legs) {
+        const k = lines.get(l.lineKey)?.kind;
+        if (l.callId && (k === "new" || k === "existing")) queueKind.set(l.callId, k);
+      }
+      // Callers who called the same company on an earlier day (any line) count as Existing when nothing else is known.
+      const nums = [...new Set(acct.map((a) => a.customerNumber).filter((n): n is string => !!n))];
+      const before = new Set<string>(); // company|number
+      if (nums.length) {
+        const old1 = await prisma.zoomCall.findMany({ where: { direction: "inbound", customerNumber: { in: nums }, startedAt: { lt: since } }, select: { customerNumber: true, lineKey: true } });
+        const old2 = await prisma.callLeg.findMany({ where: { customerNumber: { in: nums }, startedAt: { lt: since } }, select: { customerNumber: true, lineKey: true } });
+        for (const o of [...old1, ...old2]) {
+          const co = lines.get(o.lineKey)?.company;
+          if (co && o.customerNumber) before.add(`${co}|${o.customerNumber}`);
+        }
+      }
+      for (const ci of agg.companyIn.values()) {
+        ci.inbound.clear();
+        ci.newAns.clear();
+        ci.existingAns.clear();
+      }
       for (const a of acct) {
         const company = lines.get(a.lineKey)?.company;
         if (!company) continue;
         if (!agg.companyIn.has(company)) agg.companyIn.set(company, { inbound: new Set(), newAns: new Set(), existingAns: new Set() });
-        agg.companyIn.get(company)!.inbound.add(a.id);
+        const ci = agg.companyIn.get(company)!;
+        ci.inbound.add(a.id);
+        const known = a.customerNumber ? customers.get(a.customerNumber) : undefined;
+        const kind =
+          (a.callId && queueKind.get(a.callId)) ||
+          (known?.company === company ? known.kind : null) ||
+          (a.customerNumber && before.has(`${company}|${a.customerNumber}`) ? "existing" : "new");
+        (kind === "existing" ? ci.existingAns : ci.newAns).add(a.id);
       }
     }
   }

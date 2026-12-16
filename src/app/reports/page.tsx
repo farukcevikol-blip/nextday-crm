@@ -20,7 +20,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const { since, until } = parseRange({ from: day, to: day });
   // Company inbound boxes come from Zoom's account call log. Fetch it fresh for today (and for a
   // past day that was never fetched), so the boxes match Zoom without pressing a Sync button.
-  const fetched = day === today ? 0 : await prisma.zoomCall.count({ where: { startedAt: { gte: since, lt: until } } });
+  const fetched = day === today ? 0 : await prisma.zoomCall.count({ where: { startedAt: { gte: since, lt: until }, customerNumber: { not: null } } });
   if (!fetched) {
     await Promise.race([
       syncZoomAccountCalls(day, addDays(day, 1)).catch((e) => console.error("reports: zoom call log", e)),
@@ -93,8 +93,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <div key={c} className="card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
               <div style={{ background: color, padding: "10px 16px", fontWeight: 700, fontSize: 16 }}>{c}</div>
               {([["Inbound calls", ci?.inbound.size ?? 0], ["New calls", ci?.newAns.size ?? 0], ["Existing calls", ci?.existingAns.size ?? 0]] as const)
-                // A company with only a main line (e.g. Noble) has no New/Existing split: show inbound only.
-                .filter(([l]) => l === "Inbound calls" || [...lines.values()].some((x) => x.company === c && (x.kind === "new" || x.kind === "existing")))
                 .map(([l, v]) => (
                 <div key={l} style={{ display: "flex", justifyContent: "space-between", padding: "10px 16px", borderTop: "1px solid var(--line)" }}>
                   <span>{l}</span>
