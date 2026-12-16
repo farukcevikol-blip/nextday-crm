@@ -1,6 +1,6 @@
 import { addDays, isDate, label, todayEastern } from "@/lib/calendar";
 import { parseRange } from "@/lib/dateRange";
-import { loadReport, syncZoomAccountCalls, talkSec, zero } from "@/lib/callReport";
+import { agentTotalsMin, loadReport, MIN_REPORT_CALL_SEC, syncZoomAccountCalls, talkSec, zero } from "@/lib/callReport";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -33,10 +33,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const agents = [...new Set([...agg.byAgent.keys(), ...[...texts.keys()].map((k) => k.split("|")[0])])].sort(
     (a, b) => (Number(exts.get(a)) || 9999) - (Number(exts.get(b)) || 9999) || (names.get(a) ?? "").localeCompare(names.get(b) ?? ""),
   );
+  // Office rule: calls under 30 seconds are spam and are not counted for agents.
+  const byAgent = agentTotalsMin(agg.merged, MIN_REPORT_CALL_SEC);
   const rows: [string, (a: string) => number, (v: number) => string][] = [
-    ["Inbound calls", (a) => (agg.byAgent.get(a) ?? zero()).inCalls, String],
-    ["Outbound calls", (a) => (agg.byAgent.get(a) ?? zero()).outCalls, String],
-    ["Talk minutes", (a) => talkSec(agg.byAgent.get(a) ?? zero()), (s) => String(Math.round(s / 60))],
+    ["Inbound calls", (a) => (byAgent.get(a) ?? zero()).inCalls, String],
+    ["Outbound calls", (a) => (byAgent.get(a) ?? zero()).outCalls, String],
+    ["Talk minutes", (a) => talkSec(byAgent.get(a) ?? zero()), (s) => String(Math.round(s / 60))],
     ["Sent texts", textsOf, String],
   ];
   const cell = { textAlign: "center" as const, fontSize: 17, fontWeight: 700 };
@@ -110,6 +112,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </div>
 
       <p className="muted-s" style={{ marginTop: 28, textAlign: "center" }}>
+        Agent calls under {MIN_REPORT_CALL_SEC} seconds are not counted (spam).
+        <br />
         <a href={`/reports/detail?from=${day}&to=${day}`}>Detailed report</a> · <a href={`/reports/export?from=${day}&to=${day}`}>Download CSV</a> · <a href="/reports/lines">Lines &amp; companies</a>
       </p>
     </>

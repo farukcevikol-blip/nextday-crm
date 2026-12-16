@@ -478,6 +478,29 @@ export const easternDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone:
  * for the same agent are merged). Incoming = answered by the agent; missed = rang the agent but
  * they did not answer; outgoing = every call they dialed (connected = the other side picked up).
  */
+/** Calls shorter than this are spam for the daily report (office rule): not counted for agents. */
+export const MIN_REPORT_CALL_SEC = 30;
+
+/** Per-agent totals from merged calls, counting only calls of at least `minSec` seconds. */
+export function agentTotalsMin(merged: { leg: ReportLeg; answered: boolean; sec: number }[], minSec: number) {
+  const out = new Map<string, Totals>();
+  for (const m of merged) {
+    if (m.sec < minSec) continue;
+    const agent = m.leg.ownerId ?? m.leg.ownerName ?? "?";
+    if (!out.has(agent)) out.set(agent, zero());
+    const t = out.get(agent)!;
+    if (m.leg.direction === "outbound") {
+      t.outCalls++;
+      if (m.answered) t.outConnected++;
+      t.outSec += m.sec;
+    } else if (m.answered) {
+      t.inCalls++;
+      t.inSec += m.sec;
+    } else t.missed++;
+  }
+  return out;
+}
+
 export function aggregate(legs: ReportLeg[], lines: Map<string, LineInfo>, directNdc: Set<string>, customers: CustomerMap = new Map()) {
   type Merged = { leg: ReportLeg; group: string; company: string; kind: string; answered: boolean; sec: number };
   const merged = new Map<string, Merged>();
