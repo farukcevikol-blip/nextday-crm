@@ -17,6 +17,32 @@ export async function GET(req: Request) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return Response.json({ error: "day=YYYY-MM-DD" }, { status: 400 });
   const token = await getZoomToken();
   const out: Rec = { day };
+  // ?diff=1: Zoom's inbound call log for the day vs the stored ZoomCall rows the company boxes use.
+  if (new URL(req.url).searchParams.get("diff")) {
+    const zoom: Rec[] = [];
+    let next = "";
+    for (let page = 0; page < 20; page++) {
+      const qs = new URLSearchParams({ from: addDays(day, -1), to: addDays(day, 1), page_size: "300", type: "all", ...(next ? { next_page_token: next } : {}) });
+      const res = await fetch(`https://api.zoom.us/v2/phone/call_logs?${qs}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      if (!res.ok) return Response.json({ error: `${res.status} ${(await res.text()).slice(0, 200)}` });
+      const data = (await res.json()) as Rec;
+      zoom.push(...((data.call_logs as Rec[] | undefined) ?? []));
+      next = String(data.next_page_token ?? "");
+      if (!next) break;
+    }
+    const inDay = zoom.filter((r) => r.direction === "inbound" && easternDay(new Date(String(r.date_time))) === day);
+    const stored = await prisma.zoomCall.findMany({ where: { direction: "inbound", startedAt: { gte: new Date(`${day}T00:00:00-05:00`), lt: new Date(`${addDays(day, 1)}T00:00:00-05:00`) } } });
+    const storedIds = new Set(stored.map((x) => x.id));
+    const zoomIds = new Set(inDay.map((r) => String(r.id)));
+    return Response.json({
+      day,
+      zoomCount: inDay.length,
+      storedCount: stored.length,
+      sampleDateTime: inDay[0]?.date_time ?? null,
+      missingInCrm: inDay.filter((r) => !storedIds.has(String(r.id))).map((r) => ({ id: r.id, at: r.date_time, to: r.callee_name, did: r.callee_did_number, result: r.result })),
+      extraInCrm: stored.filter((x) => !zoomIds.has(x.id)).map((x) => ({ id: x.id, at: x.startedAt, line: x.lineKey, result: x.result })),
+    });
+  }
   // ?agents=1: each agent's own Zoom call log (GET /phone/users/{id}/call_logs), a different Zoom
   // API from the call history the report is built from, so the per-agent numbers can be checked.
   if (new URL(req.url).searchParams.get("agents")) {
