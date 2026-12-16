@@ -1,3 +1,4 @@
+import { addDays } from "./calendar";
 /**
  * Reports ("Raporlama"): every Zoom call of every company (Fast Maid, Next Day, Noble, ...),
  * per agent, day, company and line. Stored in CallLeg/PhoneLine only, so it never creates leads
@@ -303,7 +304,7 @@ export async function syncZoomCallHistory(fromDay: string, toDay: string) {
     }
     if (errors.length >= 3) break; // e.g. missing scope: stop early
   }
-  const acct = await syncZoomAccountCalls(fromDay, toDay).catch((e) => ({ stored: 0, error: String(e) }));
+  const acct = await syncZoomAccountCalls(fromDay, addDays(toDay, 1)).catch((e) => ({ stored: 0, error: String(e) }));
   return { stored, users: owners.length, accountCalls: acct.stored, error: errors[0] ?? acct.error ?? null };
 }
 

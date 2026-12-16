@@ -1,6 +1,7 @@
 import { addDays, isDate, label, todayEastern } from "@/lib/calendar";
 import { parseRange } from "@/lib/dateRange";
-import { loadReport, talkSec, zero } from "@/lib/callReport";
+import { loadReport, syncZoomAccountCalls, talkSec, zero } from "@/lib/callReport";
+import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,6 +18,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const today = todayEastern();
   const day = isDate(sp.day) && sp.day <= today ? sp.day : today;
   const { since, until } = parseRange({ from: day, to: day });
+  // Company inbound boxes come from Zoom's account call log. Fetch it fresh for today (and for a
+  // past day that was never fetched), so the boxes match Zoom without pressing a Sync button.
+  const fetched = day === today ? 0 : await prisma.zoomCall.count({ where: { startedAt: { gte: since, lt: until } } });
+  if (!fetched) {
+    await Promise.race([
+      syncZoomAccountCalls(day, addDays(day, 1)).catch((e) => console.error("reports: zoom call log", e)),
+      new Promise((r) => setTimeout(r, 25_000)),
+    ]);
+  }
   const { names, exts, texts, agg, lines } = await loadReport(since, until);
 
   const textsOf = (a: string) => [...texts].filter(([k]) => k.startsWith(`${a}|`)).reduce((n, [, v]) => n + v, 0);
