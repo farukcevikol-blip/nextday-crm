@@ -92,7 +92,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           return (
             <div key={c} className="card" style={{ margin: 0, padding: 0, overflow: "hidden" }}>
               <div style={{ background: color, padding: "10px 16px", fontWeight: 700, fontSize: 16 }}>{c}</div>
-              {([["Inbound calls", ci?.inbound.size ?? 0], ["New calls", ci?.newAns.size ?? 0], ["Existing calls", ci?.existingAns.size ?? 0]] as const)
+              {([
+                ["Inbound calls", ci?.inbound.size ?? 0],
+                ["New calls", ci?.newAns.size ?? 0],
+                ["Existing calls", ci?.existingAns.size ?? 0],
+                ["No menu choice", (ci?.inbound.size ?? 0) - (ci?.newAns.size ?? 0) - (ci?.existingAns.size ?? 0)],
+              ] as const)
                 .map(([l, v]) => (
                 <div key={l} style={{ display: "flex", justifyContent: "space-between", padding: "10px 16px", borderTop: "1px solid var(--line)" }}>
                   <span>{l}</span>

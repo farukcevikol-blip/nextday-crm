@@ -596,24 +596,10 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
       select: { id: true, callId: true, lineKey: true, customerNumber: true },
     });
     if (acct.length) {
-      // Every inbound call is New or Existing: the New/Existing queue it went through, else what the
-      // CRM knows about the caller (earlier queue calls, Next Day customers/leads), else whether they
-      // called this company before, else New.
       const queueKind = new Map<string, string>(); // callId -> new | existing
       for (const l of legs) {
         const k = lines.get(l.lineKey)?.kind;
         if (l.callId && (k === "new" || k === "existing")) queueKind.set(l.callId, k);
-      }
-      // Callers who called the same company on an earlier day (any line) count as Existing when nothing else is known.
-      const nums = [...new Set(acct.map((a) => a.customerNumber).filter((n): n is string => !!n))];
-      const before = new Set<string>(); // company|number
-      if (nums.length) {
-        const old1 = await prisma.zoomCall.findMany({ where: { direction: "inbound", customerNumber: { in: nums }, startedAt: { lt: since } }, select: { customerNumber: true, lineKey: true } });
-        const old2 = await prisma.callLeg.findMany({ where: { customerNumber: { in: nums }, startedAt: { lt: since } }, select: { customerNumber: true, lineKey: true } });
-        for (const o of [...old1, ...old2]) {
-          const co = lines.get(o.lineKey)?.company;
-          if (co && o.customerNumber) before.add(`${co}|${o.customerNumber}`);
-        }
       }
       for (const ci of agg.companyIn.values()) {
         ci.inbound.clear();
@@ -626,12 +612,11 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
         if (!agg.companyIn.has(company)) agg.companyIn.set(company, { inbound: new Set(), newAns: new Set(), existingAns: new Set() });
         const ci = agg.companyIn.get(company)!;
         ci.inbound.add(a.id);
-        const known = a.customerNumber ? customers.get(a.customerNumber) : undefined;
-        const kind =
-          (a.callId && queueKind.get(a.callId)) ||
-          (known?.company === company ? known.kind : null) ||
-          (a.customerNumber && before.has(`${company}|${a.customerNumber}`) ? "existing" : "new");
-        (kind === "existing" ? ci.existingAns : ci.newAns).add(a.id);
+        // Only the phone-menu choice decides: the New or Existing queue the call went to. Calls that
+        // never reached either queue (hung up in the menu, other options) are counted apart.
+        const kind = a.callId ? queueKind.get(a.callId) : undefined;
+        if (kind === "new") ci.newAns.add(a.id);
+        else if (kind === "existing") ci.existingAns.add(a.id);
       }
     }
   }
