@@ -596,8 +596,6 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
       select: { id: true, callId: true, lineKey: true, customerNumber: true },
     });
     if (acct.length) {
-      // Every inbound call is New or Existing: the New/Existing queue it went through, else what the
-      // CRM knows about the caller (earlier queue calls, Next Day customers/leads), else Existing.
       const queueKind = new Map<string, string>(); // callId -> new | existing
       for (const l of legs) {
         const k = lines.get(l.lineKey)?.kind;
@@ -614,10 +612,11 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
         if (!agg.companyIn.has(company)) agg.companyIn.set(company, { inbound: new Set(), newAns: new Set(), existingAns: new Set() });
         const ci = agg.companyIn.get(company)!;
         ci.inbound.add(a.id);
-        const known = a.customerNumber ? customers.get(a.customerNumber) : undefined;
-        // New only when sure (New queue, or a caller we know as new); a main-line call is Existing otherwise.
-        const kind = (a.callId && queueKind.get(a.callId)) || (known?.company === company ? known.kind : null) || "existing";
-        (kind === "existing" ? ci.existingAns : ci.newAns).add(a.id);
+        // Only the phone-menu choice decides: the New or Existing queue the call went to. Calls that
+        // never reached either queue (hung up in the menu, other options) are counted apart.
+        const kind = a.callId ? queueKind.get(a.callId) : undefined;
+        if (kind === "new") ci.newAns.add(a.id);
+        else if (kind === "existing") ci.existingAns.add(a.id);
       }
     }
   }
