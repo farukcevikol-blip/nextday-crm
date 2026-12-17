@@ -596,19 +596,24 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
   }
   // Texts: Zoom Phone SMS (all companies) + texts sent from the CRM (Next Day; agent of the quote/lead).
   const texts = new Map<string, number>(); // agent|company
-  const addText = (agent: string, company: string) => texts.set(`${agent}|${company}`, (texts.get(`${agent}|${company}`) ?? 0) + 1);
+  const textPeople = new Map<string, Set<string>>(); // agent -> customers texted
+  const addText = (agent: string, company: string, to?: string | null) => {
+    texts.set(`${agent}|${company}`, (texts.get(`${agent}|${company}`) ?? 0) + 1);
+    if (!textPeople.has(agent)) textPeople.set(agent, new Set());
+    textPeople.get(agent)!.add(to || `?${textPeople.get(agent)!.size}`);
+  };
   const sms = await prisma.smsLog.findMany({ where: { sentAt: { gte: since, lt: until }, ...(ownerId ? { ownerId } : {}) } });
   for (const m of sms) {
     const c = classify({ id: m.id, callId: null, ownerId: m.ownerId, ownerName: m.ownerName, direction: "outbound", answered: true, durationSec: 0, startedAt: m.sentAt, lineKey: m.lineKey, customerNumber: m.customerNumber }, lines.get(m.lineKey), directNdc, customers);
     if (!c) continue;
     const k = m.ownerId ?? m.ownerName ?? "?";
     if (!names.has(k)) names.set(k, (m.ownerId && crmName.get(m.ownerId)) || m.ownerName || "Unknown");
-    addText(k, c.company);
+    addText(k, c.company, m.customerNumber);
   }
   const crmTexts = await prisma.message.findMany({
     // via "zoom" = copies of Zoom texts, already counted from SmsLog above.
     where: { channel: "sms", direction: "out", via: null, status: { in: ["sent", "test"] }, createdAt: { gte: since, lt: until }, leadId: { not: null } },
-    select: { quote: { select: { agent: { select: { id: true, name: true, zoomExtId: true } } } }, lead: { select: { agent: { select: { id: true, name: true, zoomExtId: true } } } } },
+    select: { quote: { select: { agent: { select: { id: true, name: true, zoomExtId: true } } } }, lead: { select: { phone: true, agent: { select: { id: true, name: true, zoomExtId: true } } } } },
   });
   for (const t of crmTexts) {
     const a = t.quote?.agent ?? t.lead?.agent;
@@ -616,7 +621,7 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
     const k = a.zoomExtId ?? `crm:${a.id}`;
     if (ownerId && k !== ownerId) continue;
     if (!names.has(k)) names.set(k, a.name);
-    addText(k, "Next Day Cleaning");
+    addText(k, "Next Day Cleaning", t.lead?.phone);
   }
   const agg = aggregate(legs, lines, directNdc, customers);
   // Company inbound totals: Zoom's account call log counts every call to a company number, also the ones
@@ -651,7 +656,7 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
       }
     }
   }
-  return { legs, lines, directNdc, names, exts, texts, agg };
+  return { legs, lines, directNdc, names, exts, texts, textPeople, agg };
 }
 
 /** Phone number -> company + new/existing, from queue calls (latest wins), then Next Day leads/customers. */
