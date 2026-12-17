@@ -1,6 +1,7 @@
 /** Team performance numbers. Pure function so it can be unit-tested. */
 
 export type TeamKpiBooking = {
+  id?: string;
   teamId: string | null;
   customerKey: string; // customer id, else lead id, else booking id
   status: "ACTIVE" | "CANCELLED" | "COMPLETED";
@@ -54,4 +55,35 @@ export function computeTeamKpis(teamIds: string[], bookings: TeamKpiBooking[], f
       netRecurring: earned.size - lost.size,
     };
   });
+}
+
+export type TeamKpiList = "jobs" | "earned" | "lost" | "cancelled";
+
+/**
+ * The bookings behind a number on the Teams page (same rules as computeTeamKpis).
+ * Earned / lost list one booking per customer (the latest), like the counts.
+ */
+export function teamKpiBookings<T extends TeamKpiBooking>(kind: TeamKpiList, bookings: T[], from: Date, to: Date, now: Date = to, teamId?: string): T[] {
+  const inRange = (d: Date | null) => !!d && d >= from && d < to;
+  const happened = (d: Date | null) => !!d && d >= from && d <= now;
+  const mine = bookings.filter((b) => b.teamId != null && (!teamId || b.teamId === teamId));
+  const perCustomer = (list: T[], at: (b: T) => Date | null) => {
+    const byKey = new Map<string, T>();
+    for (const b of list) {
+      const key = `${b.teamId}|${b.customerKey}`;
+      const old = byKey.get(key);
+      if (!old || (at(b)?.getTime() ?? 0) > (at(old)?.getTime() ?? 0)) byKey.set(key, b);
+    }
+    return [...byKey.values()].sort((a, b) => (at(b)?.getTime() ?? 0) - (at(a)?.getTime() ?? 0));
+  };
+  switch (kind) {
+    case "jobs":
+      return mine.filter((b) => b.status !== "CANCELLED" && inRange(b.serviceDate)).sort((a, b) => (b.serviceDate?.getTime() ?? 0) - (a.serviceDate?.getTime() ?? 0));
+    case "earned":
+      return perCustomer(mine.filter((b) => isRecurring(b.frequency) && b.status !== "CANCELLED" && happened(b.createdAt)), (b) => b.createdAt);
+    case "lost":
+      return perCustomer(mine.filter((b) => isRecurring(b.frequency) && b.status === "CANCELLED" && happened(b.cancelledAt)), (b) => b.cancelledAt);
+    case "cancelled":
+      return mine.filter((b) => b.status === "CANCELLED" && happened(b.cancelledAt)).sort((a, b) => (b.cancelledAt?.getTime() ?? 0) - (a.cancelledAt?.getTime() ?? 0));
+  }
 }

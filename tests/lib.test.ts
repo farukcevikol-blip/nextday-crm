@@ -584,3 +584,24 @@ describe("Launch27 booking → booking page (time range + prices)", () => {
     expect(priceFields({ price_adjustment: "-10", service_price: "120", final_price: "110" }).adjustment).toBe(-10);
   });
 });
+
+import { teamKpiBookings } from "../src/lib/teamKpi";
+
+describe("Teams page lists", () => {
+  const from = new Date("2026-12-01T00:00:00Z"), to = new Date("2026-12-18T00:00:00Z");
+  const base = { teamId: "t1", amount: 100, rating: null, serviceDate: new Date("2026-12-10T00:00:00Z"), cancelledAt: null };
+  const rows = [
+    { ...base, id: "a", customerKey: "c1", status: "ACTIVE" as const, frequency: "Biweekly", createdAt: new Date("2026-12-02T10:00:00Z") },
+    { ...base, id: "b", customerKey: "c1", status: "ACTIVE" as const, frequency: "Biweekly", createdAt: new Date("2026-12-05T10:00:00Z") },
+    { ...base, id: "c", customerKey: "c2", status: "CANCELLED" as const, frequency: "Weekly", createdAt: new Date("2026-11-01T10:00:00Z"), cancelledAt: new Date("2026-12-06T10:00:00Z") },
+    { ...base, id: "d", customerKey: "c3", teamId: "t2", status: "ACTIVE" as const, frequency: "One Time", createdAt: new Date("2026-12-03T10:00:00Z") },
+  ];
+  it("lists one booking per new recurring customer (the latest)", () => {
+    expect(teamKpiBookings("earned", rows, from, to).map((b) => b.id)).toEqual(["b"]);
+  });
+  it("lists who cancelled, and filters by team", () => {
+    expect(teamKpiBookings("lost", rows, from, to).map((b) => b.id)).toEqual(["c"]);
+    expect(teamKpiBookings("cancelled", rows, from, to, to, "t2")).toEqual([]);
+    expect(teamKpiBookings("jobs", rows, from, to, to, "t2").map((b) => b.id)).toEqual(["d"]);
+  });
+});
