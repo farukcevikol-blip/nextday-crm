@@ -246,8 +246,11 @@ model Message {
   status      String // sent | failed | test (no provider configured) | blocked
   providerId  String?
   error       String?
+  via         String? // null = sent/received by the CRM (Twilio); "zoom" = an agent's Zoom Phone text
+  senderName  String? // Zoom: the agent who sent it
   createdAt   DateTime   @default(now())
 
+  @@unique([providerId, via])
   @@index([leadId, createdAt])
   @@index([customerId, createdAt])
   @@index([promotionId])

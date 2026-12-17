@@ -52,7 +52,9 @@ export default async function CustomerTexts({ params, searchParams }: { params: 
               </div>
               <div className="bubble-meta">
                 {m.createdAt.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })}
-                {!inbound && STATUS[m.status] && ` · ${STATUS[m.status]}`}
+                {m.via === "zoom"
+                  ? ` · Zoom${!inbound && m.senderName ? ` (${m.senderName})` : ""}`
+                  : !inbound && STATUS[m.status] && ` · ${STATUS[m.status]}`}
                 {m.error && ` · ${m.error}`}
                 {m.quoteId && <> · <a href={`/quotes/${m.quoteId}`}>quote</a></>}
               </div>
