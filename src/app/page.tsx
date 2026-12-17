@@ -14,7 +14,9 @@ const usd = (v: number | null) => (v === null ? "–" : `$${v.toLocaleString("en
 const cell = { textAlign: "right" as const };
 
 export default async function KpiPage({ searchParams }: { searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
-  const range = parseRange(await searchParams);
+  const sp = await searchParams;
+  // The dashboard opens on Today (user); other ranges via the buttons.
+  const range = parseRange({ ...sp, days: sp.days ?? "1" });
   const { since, until, days, qs } = range;
   const when = { gte: since, lt: until };
 
