@@ -27,9 +27,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       new Promise((r) => setTimeout(r, 25_000)),
     ]);
   }
-  const { names, exts, texts, agg, lines } = await loadReport(since, until);
+  const { names, exts, texts, textPeople, agg, lines } = await loadReport(since, until);
 
-  const textsOf = (a: string) => [...texts].filter(([k]) => k.startsWith(`${a}|`)).reduce((n, [, v]) => n + v, 0);
   const agents = [...new Set([...agg.byAgent.keys(), ...[...texts.keys()].map((k) => k.split("|")[0])])].sort(
     (a, b) => (Number(exts.get(a)) || 9999) - (Number(exts.get(b)) || 9999) || (names.get(a) ?? "").localeCompare(names.get(b) ?? ""),
   );
@@ -39,7 +38,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ["Inbound calls", (a) => (byAgent.get(a) ?? zero()).inCalls, String],
     ["Outbound calls", (a) => (byAgent.get(a) ?? zero()).outCalls, String],
     ["Talk minutes", (a) => talkSec(byAgent.get(a) ?? zero()), (s) => String(Math.round(s / 60))],
-    ["Sent texts", textsOf, String],
+    ["Sent texts (people)", (a) => textPeople.get(a)?.size ?? 0, String],
   ];
   const cell = { textAlign: "center" as const, fontSize: 17, fontWeight: 700 };
 
