@@ -58,6 +58,12 @@ async function backfillDirect() {
   redirect(`/debug?done=${encodeURIComponent(`Checked ${n} past direct-line calls (last 7 days)`)}`);
 }
 
+async function scheduleSinceDec14() {
+  "use server";
+  const r = await backfillLaunch27Schedule(new Date("2026-12-14T05:00:00Z"));
+  redirect(`/debug?done=${encodeURIComponent(`Launch27 bookings since Dec 14 re-read (prices, times, teams): ${r.created} added, ${r.updated} updated, ${r.skipped} skipped`)}`);
+}
+
 async function scheduleToday() {
   "use server";
   const r = await backfillLaunch27Schedule(easternMidnight(todayEastern()));
@@ -93,6 +99,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={retryDirect}><button type="submit">Check waiting calls again</button></form>
         <form action={backfillDirect}><button type="submit">Find past direct-line calls (7 days)</button></form>
         <form action={scheduleToday}><button type="submit">Put today&apos;s Launch27 bookings on the scheduler</button></form>
+        <form action={scheduleSinceDec14}><button type="submit">Re-read Launch27 bookings since Dec 14 (prices, times)</button></form>
       </div>
       {matched.length > 0 && (
         <table style={{ marginBottom: 24 }}>
@@ -104,12 +111,13 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         const b = l27.find((w) => w.event === "booking_created" && w.body && typeof w.body === "object");
         if (!b) return null;
         const body = b.body as Record<string, unknown>;
-        const show = /date|time|team|freq|hour|duration|length|arriv|city|state|zip|service|extra|status|crew|provider|staff|assign/i;
+        const show = /date|time|team|freq|hour|duration|length|arriv|city|state|zip|service|extra|status|crew|provider|staff|assign|price|adjust|discount|tip|total|amount|subtotal|estimate/i;
+        const hide = /card|cc_|cvv|cvc|note|comment|token|secret|password/i;
         return (
           <details>
             <summary>Launch27 booking fields (latest booking)</summary>
             <pre style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>
-              {Object.entries(body).map(([k, v]) => `${k}: ${show.test(k) ? JSON.stringify(v)?.slice(0, 300) : typeof v}`).join("\n")}
+              {Object.entries(body).map(([k, v]) => `${k}: ${show.test(k) && !hide.test(k) ? JSON.stringify(v)?.slice(0, 300) : typeof v}`).join("\n")}
             </pre>
           </details>
         );

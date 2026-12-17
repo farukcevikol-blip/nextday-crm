@@ -3,11 +3,13 @@ import { BookingForm, type BookingDefaults } from "@/components/BookingForm";
 import { dateToDay, todayEastern } from "@/lib/calendar";
 import { frequencyFor, typeForService } from "@/lib/bookingOptions";
 import { formatPhone } from "@/lib/phone";
+import { bookingDefaults } from "@/lib/bookingDefaults";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewBooking({ searchParams }: { searchParams: Promise<{ quote?: string; lead?: string; customer?: string; error?: string }> }) {
+export default async function NewBooking({ searchParams }: { searchParams: Promise<{ quote?: string; lead?: string; customer?: string; again?: string; error?: string }> }) {
   const sp = await searchParams;
+  const again = sp.again ? await prisma.booking.findUnique({ where: { id: sp.again }, include: { lead: true, customer: true } }) : null;
   const [quote, teams, agents] = await Promise.all([
     sp.quote ? prisma.quote.findUnique({ where: { id: sp.quote }, include: { lead: true } }) : null,
     prisma.team.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
@@ -18,7 +20,7 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
   const lead = quote?.lead ?? (leadId ? await prisma.lead.findUnique({ where: { id: leadId } }) : null);
   const who = lead ?? customer;
   const [firstName, ...rest] = (who?.name ?? "").split(/\s+/);
-  const d: BookingDefaults = {
+  const d: BookingDefaults = again ? bookingDefaults(again, again.customer ?? again.lead, true) : {
     quoteId: quote?.id,
     leadId: lead?.id,
     customerId: customer?.id,
@@ -39,7 +41,7 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
   };
   return (
     <>
-      <h1>New Booking{quote ? <span style={{ fontSize: 15, fontWeight: 500, color: "var(--muted)" }}> · from quote ${Number(quote.price)}</span> : null}</h1>
+      <h1>New Booking{again ? <span style={{ fontSize: 15, fontWeight: 500, color: "var(--muted)" }}> · again for {again.customer?.name ?? again.lead?.name ?? "customer"}</span> : null}{quote ? <span style={{ fontSize: 15, fontWeight: 500, color: "var(--muted)" }}> · from quote ${Number(quote.price)}</span> : null}</h1>
       <BookingForm d={d} teams={teams} agents={agents} error={sp.error} />
     </>
   );

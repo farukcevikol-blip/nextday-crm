@@ -32,6 +32,9 @@ export const SERVICE_TYPES: Record<string, string[]> = {
   "Recurring Services": housePackages,
 };
 
+/** Launch27's late-cancel fee ("Cancel Booking with $100.00 Fee"). */
+export const CANCEL_FEE = 100;
+
 export const PAYMENT_METHODS = ["Credit card", "Cash", "Check", "Paypal"];
 
 export const STATES = ["VA", "DC", "MD", "DE", "NC", "NJ", "NY", "PA", "WV"];
