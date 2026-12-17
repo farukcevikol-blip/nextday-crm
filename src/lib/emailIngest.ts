@@ -3,8 +3,35 @@ import { scrubText } from "./scrub";
 import { parseLeadEmail, type InboundEmail } from "./emailLead";
 
 export type EmailIngestResult =
-  | { ok: true; status: "created" | "updated"; leadId: string }
-  | { ok: true; status: "duplicate" | "skipped"; reason: string };
+  | { ok: true; status: "created" | "updated"; leadId: string; booked?: boolean }
+  | { ok: true; status: "duplicate"; reason: string; booked?: boolean }
+  | { ok: true; status: "skipped"; reason: string };
+
+/**
+ * The customer may already have been booked in Launch27 before their lead email reached the CRM
+ * (the booking webhook then saw no lead and filed it as an existing-customer booking). Link such
+ * a recent Launch27 booking to the lead and mark the lead Booked.
+ */
+export async function linkRecentBooking(leadId: string): Promise<boolean> {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  if (!lead || lead.status === "BOOKED" || lead.status === "RECURRING") return false;
+  if (!lead.phone && !lead.email) return false;
+  const booking = await prisma.booking.findFirst({
+    where: {
+      leadId: null,
+      launch27Id: { not: null },
+      status: { in: ["ACTIVE", "COMPLETED"] },
+      createdAt: { gte: new Date(Date.now() - 14 * 864e5) },
+      customer: { OR: [lead.phone ? { phone: lead.phone } : {}, lead.email ? { email: lead.email } : {}].filter((x) => Object.keys(x).length) },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!booking) return false;
+  await prisma.booking.update({ where: { id: booking.id }, data: { leadId: lead.id, agentId: booking.agentId ?? lead.agentId } });
+  if (booking.customerId) await prisma.customer.updateMany({ where: { id: booking.customerId, leadId: null }, data: { leadId: lead.id } });
+  await prisma.lead.update({ where: { id: lead.id }, data: { status: "BOOKED", bookedAt: lead.bookedAt ?? booking.createdAt } });
+  return true;
+}
 
 /**
  * A lead email from info@: find or create the lead (by phone, then email) and keep the whole email
@@ -14,7 +41,10 @@ export type EmailIngestResult =
 export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestResult> {
   if (email.messageId) {
     const seen = await prisma.message.findFirst({ where: { channel: "email", direction: "in", providerId: email.messageId } });
-    if (seen) return { ok: true, status: "duplicate", reason: "already received" };
+    if (seen) {
+      const booked = seen.leadId ? await linkRecentBooking(seen.leadId) : false;
+      return { ok: true, status: "duplicate", reason: "already received", booked };
+    }
   }
   const p = parseLeadEmail(email);
   if (!p.phone && !p.email) return { ok: true, status: "skipped", reason: "no phone or customer email found" };
@@ -62,5 +92,6 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
       providerId: email.messageId,
     },
   });
-  return { ok: true, status: existing ? "updated" : "created", leadId };
+  const booked = await linkRecentBooking(leadId);
+  return { ok: true, status: existing ? "updated" : "created", leadId, booked };
 }
