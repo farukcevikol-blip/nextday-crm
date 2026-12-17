@@ -33,9 +33,20 @@ const str = (v: unknown): string | null => {
   return null;
 };
 
+/** Value at a key or a dotted path ("from.email"): Zapier "unflattens" from__email into { from: { email } }. */
+function at(body: Record<string, unknown>, key: string): unknown {
+  if (key in body) return body[key];
+  let cur: unknown = body;
+  for (const part of key.split(".")) {
+    if (!cur || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return cur;
+}
+
 function pick(body: Record<string, unknown>, keys: string[]): string | null {
   for (const k of keys) {
-    const v = str(body[k]);
+    const v = str(at(body, k));
     if (v) return v;
   }
   return null;
@@ -46,7 +57,7 @@ export function splitAddress(v: string | null): { name: string | null; email: st
   if (!v) return { name: null, email: null };
   const m = v.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
   if (m) return { name: m[1].trim() || null, email: normalizeEmail(m[2]) };
-  const e = v.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/);
+  const e = v.match(/[\w.+'=-]+@[\w-]+(?:\.[\w-]+)+/);
   return { name: null, email: normalizeEmail(e?.[0]) };
 }
 
@@ -69,17 +80,18 @@ function htmlToText(html: string): string {
 
 /** Accepts Zapier "Email by Zapier", Mailgun/Postmark-style or our own field names. */
 export function normalizeInboundEmail(body: Record<string, unknown>): InboundEmail {
-  const fromRaw = pick(body, ["from", "from__email", "from_email", "sender", "From"]);
+  const fromRaw = pick(body, ["from.email", "from", "from__email", "from_email", "sender", "From", "raw.payload.headers.From"]);
   const fromSplit = splitAddress(fromRaw);
-  const html = pick(body, ["body_html", "html", "HtmlBody", "body-html"]);
-  const text = pick(body, ["body_plain", "text", "plain", "TextBody", "body-plain", "body", "stripped-text"]) ?? (html ? htmlToText(html) : "");
+  const html = pick(body, ["body_html", "body.html", "html", "HtmlBody", "body-html"]);
+  const text = pick(body, ["body_plain", "body.plain", "text", "plain", "TextBody", "body-plain", "body", "stripped-text"]) ?? (html ? htmlToText(html) : "");
   return {
     from: fromSplit.email,
-    fromName: pick(body, ["from__name", "from_name", "FromName"]) ?? fromSplit.name,
-    replyTo: splitAddress(pick(body, ["reply_to", "reply_to__email", "replyTo", "ReplyTo", "Reply-To"])).email,
+    fromName: pick(body, ["from.name", "from__name", "from_name", "FromName"]) ?? fromSplit.name,
+    replyTo: splitAddress(pick(body, ["reply_to.email", "reply_to", "reply_to__email", "replyTo", "ReplyTo", "Reply-To"])).email,
     subject: pick(body, ["subject", "Subject"]) ?? "",
     text: text.replace(/\r\n?/g, "\n").slice(0, 20000),
-    messageId: pick(body, ["message_id", "messageId", "MessageID", "Message-Id", "id"]),
+    // Gmail's own message id first: stable for the same email, so a re-sent email is not added twice.
+    messageId: pick(body, ["id", "raw.id", "message_id", "messageId", "MessageID", "Message-Id"]),
   };
 }
 

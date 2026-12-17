@@ -76,6 +76,21 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
     leadId = lead.id;
   }
 
+  // Same email already on this lead (e.g. sent again without a usable id): keep one copy.
+  const subject = email.subject.slice(0, 300) || null;
+  const same = await prisma.message.findMany({
+    where: { leadId, channel: "email", direction: "in", subject },
+    select: { id: true, body: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const textKey = scrubText(email.text).slice(0, 2000);
+  const copies = same.filter((m) => m.body.includes(textKey.slice(0, 500)));
+  if (copies.length > 0) {
+    if (copies.length > 1) await prisma.message.deleteMany({ where: { id: { in: copies.slice(1).map((m) => m.id) } } });
+    const booked = await linkRecentBooking(leadId);
+    return { ok: true, status: "duplicate", reason: "same email already on lead", booked };
+  }
+
   const header = [
     `Lead email (${p.sourceLabel}) from ${email.fromName ? `${email.fromName} <${email.from}>` : email.from ?? "unknown"}`,
     p.address && `Address: ${p.address}`,
@@ -86,7 +101,7 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
       channel: "email",
       direction: "in",
       to: "info@nextdaycleaning.com",
-      subject: email.subject.slice(0, 300) || null,
+      subject,
       body: scrubText(`${header}\n\n${email.text}`).slice(0, 20000),
       status: "received",
       providerId: email.messageId,
