@@ -48,3 +48,15 @@ describe("email leads", () => {
     expect(splitAddress("x@y.org")).toEqual({ name: null, email: "x@y.org" });
   });
 });
+
+describe("Monarcsoft lead (forwarded, real format with fake data)", () => {
+  it("reads the lead info block", () => {
+    const p = parseLeadEmail(normalizeInboundEmail({
+      from__email: "info=monarcsoft.com@lc.monarcsoft.com",
+      from__name: "Monarcsoft Marketing",
+      subject: "New Lead: Test Person submitted contact form",
+      body_plain: "Hi Nextday Cleaning,\n\ntest person has just submitted his/her contact info and requested a quotation about your Onetime Cleaning\n\nLead Info:\n\nService Type:Onetime Cleaning\n\nSquare Footage: 0-600 Sq Ft\n\nName: test person\n\nEmail: test.person@gmail.com\n\nPhone: 17035550142\n\nBest Regards,\n\nMonarcsoft Marketing",
+    }));
+    expect(p).toMatchObject({ name: "Test Person", email: "test.person@gmail.com", phone: "+17035550142", service: "Onetime Cleaning", sourceLabel: "Monarcsoft" });
+  });
+});

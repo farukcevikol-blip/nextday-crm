@@ -118,6 +118,7 @@ export function detectSource(email: InboundEmail, text: string): { source: LeadS
   if (hay.includes("angi") || hay.includes("homeadvisor")) return { source: "ANGI", label: "Angi" };
   if (hay.includes("thumbtack")) return { source: "OTHER", label: "Thumbtack" };
   if (hay.includes("google")) return { source: "GOOGLE", label: "Google" };
+  if (hay.includes("monarcsoft") || /monarcsoft/i.test(text)) return { source: "OTHER", label: "Monarcsoft" };
   const heard = labeled(text, /^(how did you (hear|find)( about us)?|referral source|lead source|source)$/i);
   if (heard) {
     const s = mapSource(heard);
@@ -161,7 +162,11 @@ export function parseLeadEmail(email: InboundEmail): ParsedLead {
   const service = labeled(text, /^(service|service type|type of service|type of cleaning|cleaning type|frequency|job type|project)$/i);
   const src = detectSource(email, text);
 
-  if (name) name = name.replace(/\s+/g, " ").slice(0, 80);
+  if (name) {
+    name = name.replace(/\s+/g, " ").trim().slice(0, 80);
+    // Forms often keep what the customer typed: "jane doe" → "Jane Doe".
+    if (name === name.toLowerCase()) name = name.replace(/(^|[\s'-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+  }
   return {
     name: name || null,
     phone,
