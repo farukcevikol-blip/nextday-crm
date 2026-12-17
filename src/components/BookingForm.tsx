@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { createBooking } from "@/lib/bookings";
-import { FREQUENCIES, PAYMENT_METHODS, SERVICE_TYPES, STATES, bookingTotals, packageHours } from "@/lib/bookingOptions";
+import { cancelBooking, cancelBookingWithFee, completeBooking, createBooking, reactivateBooking, updateBooking } from "@/lib/bookings";
+import { CANCEL_FEE, FREQUENCIES, PAYMENT_METHODS, SERVICE_TYPES, STATES, bookingTotals, packageHours } from "@/lib/bookingOptions";
 import { minutesLabel } from "@/lib/calendar";
 
 export type BookingDefaults = {
@@ -22,7 +22,32 @@ export type BookingDefaults = {
   city?: string;
   state?: string;
   zip?: string;
+  // Filled when editing a booking (or booking it again)
+  package?: string;
+  startMin?: number;
+  endMin?: number;
+  extraHours?: number;
+  extrasAmount?: number;
+  discountCode?: string;
+  discountAmount?: number;
+  adjustment?: number;
+  tip?: number;
+  paymentMethod?: string;
+  teamId?: string;
+  requestedTeamId?: string;
+  teamHasKey?: boolean;
+  smsReminders?: boolean;
+  customerNotes?: string;
 };
+
+/** The booking being edited (booking page). */
+export type EditInfo = {
+  id: string;
+  status: "ACTIVE" | "CANCELLED" | "COMPLETED";
+  recurring: boolean;
+};
+
+const amt = (n: number | undefined) => (n == null || n === 0 ? "" : String(n));
 
 const money = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(2)}`;
 const num = (s: string) => (s.trim() === "" ? 0 : Number(s));
@@ -51,23 +76,37 @@ export function BookingForm({
   teams,
   agents,
   error,
+  edit,
+  children,
 }: {
   d: BookingDefaults;
   teams: { id: string; name: string }[];
   agents: { id: string; name: string }[];
   error?: string;
+  edit?: EditInfo;
+  /** Extra cards under the buttons (booking page: invoice, rating). */
+  children?: React.ReactNode;
 }) {
   const [type, setType] = useState(d.serviceType);
-  const [pkg, setPkg] = useState(SERVICE_TYPES[d.serviceType]?.[0] ?? "");
-  const [start, setStart] = useState(9 * 60);
-  const [end, setEnd] = useState(9 * 60 + (packageHours(SERVICE_TYPES[d.serviceType]?.[0]) ?? 3) * 60);
+  const [pkg, setPkg] = useState(d.package ?? SERVICE_TYPES[d.serviceType]?.[0] ?? "");
+  const startDefault = d.startMin ?? 9 * 60;
+  const [start, setStart] = useState(startDefault);
+  const [end, setEnd] = useState(d.endMin ?? startDefault + (packageHours(d.package ?? SERVICE_TYPES[d.serviceType]?.[0]) ?? 3) * 60);
   const [service, setService] = useState(d.servicePrice != null ? String(d.servicePrice) : "");
-  const [extras, setExtras] = useState("");
-  const [discount, setDiscount] = useState("");
-  const [adjustment, setAdjustment] = useState("");
+  const [extras, setExtras] = useState(amt(d.extrasAmount));
+  const [discount, setDiscount] = useState(amt(d.discountAmount));
+  const [adjustment, setAdjustment] = useState(amt(d.adjustment));
   const [finalPrice, setFinalPrice] = useState("");
-  const [tip, setTip] = useState("");
-  const [payment, setPayment] = useState("Credit card");
+  const [tip, setTip] = useState(amt(d.tip));
+  const [payment, setPayment] = useState(d.paymentMethod ?? "Credit card");
+  // Launch27 names that are not in our lists still show (and save) as they are.
+  const types = Object.keys(SERVICE_TYPES).includes(type) ? Object.keys(SERVICE_TYPES) : [type, ...Object.keys(SERVICE_TYPES)];
+  const pkgs = SERVICE_TYPES[type] ?? [];
+  const pkgOptions = pkg && !pkgs.includes(pkg) ? [pkg, ...pkgs] : pkgs;
+  const times = (list: number[], keep: number) => (list.includes(keep) ? list : [...list, keep].sort((a, b) => a - b));
+  const confirmFirst = (msg: string) => (e: React.MouseEvent) => {
+    if (!window.confirm(msg)) e.preventDefault();
+  };
 
   const t = bookingTotals({
     service: num(service),
@@ -81,7 +120,7 @@ export function BookingForm({
   function pickPackage(p: string) {
     setPkg(p);
     const h = packageHours(p);
-    if (h) setEnd(Math.min(start + h * 60, 22 * 60));
+    if (h) setEnd(Math.min(start + h * 60, 23 * 60 + 30));
   }
   function pickStart(m: number) {
     setEnd(m + (end - start));
@@ -89,12 +128,14 @@ export function BookingForm({
   }
 
   return (
-    <form action={createBooking} className="bk">
+    <div className="bk">
+    <form id="bk-form" action={edit ? updateBooking : createBooking} className="bk-main">
+      {edit && <input type="hidden" name="id" value={edit.id} />}
       {d.quoteId && <input type="hidden" name="quoteId" value={d.quoteId} />}
       {d.leadId && <input type="hidden" name="leadId" value={d.leadId} />}
       {d.customerId && <input type="hidden" name="customerId" value={d.customerId} />}
       <input type="hidden" name="total" value={t.total} />
-      <div className="bk-main">
+      <div>
         {error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ {error}</p>}
         <Section title="Who">
           <Row label="Email*"><input name="email" type="email" placeholder="Email*" defaultValue={d.email} /></Row>
@@ -113,7 +154,7 @@ export function BookingForm({
           </Row>
           <Row label="Phone*"><input name="phone" placeholder="Phone*" defaultValue={d.phone} required /></Row>
           <Row label="">
-            <label className="bk-check"><input type="checkbox" name="smsReminders" defaultChecked /> Send me reminders about my booking via text message</label>
+            <label className="bk-check"><input type="checkbox" name="smsReminders" defaultChecked={d.smsReminders ?? true} /> Send me reminders about my booking via text message</label>
           </Row>
         </Section>
 
@@ -127,19 +168,19 @@ export function BookingForm({
               value={type}
               onChange={(e) => {
                 setType(e.target.value);
-                pickPackage(SERVICE_TYPES[e.target.value][0]);
+                pickPackage(SERVICE_TYPES[e.target.value]?.[0] ?? "");
               }}
               style={{ flex: 1 }}
             >
-              {Object.keys(SERVICE_TYPES).map((s) => <option key={s}>{s}</option>)}
+              {types.map((s) => <option key={s}>{s}</option>)}
             </select>
           </Row>
           <Row label="">
             <select name="package" value={pkg} onChange={(e) => pickPackage(e.target.value)} style={{ flex: 1 }}>
-              {SERVICE_TYPES[type].map((p) => <option key={p}>{p}</option>)}
+              {pkgOptions.map((p) => <option key={p}>{p}</option>)}
             </select>
           </Row>
-          <Row label="Extra Labor Hour(s)"><input name="extraHours" type="number" min={0} step={0.5} placeholder="0" style={{ width: 100 }} /></Row>
+          <Row label="Extra Labor Hour(s)"><input name="extraHours" type="number" min={0} step={0.5} placeholder="0" style={{ width: 100 }} defaultValue={d.extraHours ?? undefined} /></Row>
           <Row label="Service price*">
             <span className="bk-money">$<input name="servicePrice" inputMode="decimal" value={service} onChange={(e) => setService(e.target.value)} required /></span>
           </Row>
@@ -147,7 +188,7 @@ export function BookingForm({
             <span className="bk-money">$<input name="extrasAmount" inputMode="decimal" value={extras} onChange={(e) => setExtras(e.target.value)} placeholder="0.00" /></span>
           </Row>
           <Row label="Discount Code">
-            <input name="discountCode" placeholder="or leave this blank" />
+            <input name="discountCode" placeholder="or leave this blank" defaultValue={d.discountCode} />
             <span className="bk-money">$<input name="discountAmount" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="discount" /></span>
           </Row>
           <Row label="Price Adjustment">
@@ -162,7 +203,7 @@ export function BookingForm({
 
         <Section title="Payment">
           <Row label="Payment method">
-            <select name="paymentMethod" value={payment} onChange={(e) => setPayment(e.target.value)}>{PAYMENT_METHODS.map((p) => <option key={p}>{p}</option>)}</select>
+            <select name="paymentMethod" value={payment} onChange={(e) => setPayment(e.target.value)}>{(PAYMENT_METHODS.includes(payment) ? PAYMENT_METHODS : [payment, ...PAYMENT_METHODS]).map((p) => <option key={p}>{p}</option>)}</select>
           </Row>
           {payment === "Credit card" && (
             <Row label="">
@@ -177,34 +218,34 @@ export function BookingForm({
           <Row label="Date / Time*">
             <input name="date" type="date" defaultValue={d.date} required />
             <select name="startMin" value={start} onChange={(e) => pickStart(Number(e.target.value))}>
-              {TIMES.map((m) => <option key={m} value={m}>{minutesLabel(m)}</option>)}
+              {times(TIMES, start).map((m) => <option key={m} value={m}>{minutesLabel(m)}</option>)}
             </select>
             <span>to</span>
             <select name="endMin" value={end} onChange={(e) => setEnd(Number(e.target.value))}>
-              {TIMES.concat([21 * 60, 21 * 60 + 30, 22 * 60]).filter((m) => m > start).map((m) => <option key={m} value={m}>{minutesLabel(m)}</option>)}
+              {times(TIMES.concat([21 * 60, 21 * 60 + 30, 22 * 60, 22 * 60 + 30, 23 * 60, 23 * 60 + 30]), end).filter((m) => m > start).map((m) => <option key={m} value={m}>{minutesLabel(m)}</option>)}
             </select>
           </Row>
         </Section>
 
         <Section title="Assign Teams">
           <Row label="Assign to">
-            <select name="teamId" defaultValue="" style={{ flex: 1 }}>
+            <select name="teamId" defaultValue={d.teamId ?? ""} style={{ flex: 1 }}>
               <option value="">Not assigned yet</option>
               {teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </Row>
           <Row label="Team requested">
-            <select name="requestedTeamId" defaultValue="" style={{ flex: 1 }}>
+            <select name="requestedTeamId" defaultValue={d.requestedTeamId ?? ""} style={{ flex: 1 }}>
               <option value="">–</option>
               {teams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </Row>
-          <Row label=""><label className="bk-check"><input type="checkbox" name="teamHasKey" /> Team has key</label></Row>
+          <Row label=""><label className="bk-check"><input type="checkbox" name="teamHasKey" defaultChecked={d.teamHasKey} /> Team has key</label></Row>
         </Section>
 
         <Section title="Notes and Comments">
           <Row label="By Staff"><textarea name="notes" rows={3} defaultValue={d.notes} style={{ flex: 1 }} /></Row>
-          <Row label="By Customer"><textarea name="customerNotes" rows={3} style={{ flex: 1 }} /></Row>
+          <Row label="By Customer"><textarea name="customerNotes" rows={3} defaultValue={d.customerNotes} style={{ flex: 1 }} /></Row>
           <Row label="Booked by (agent)">
             <select name="agentId" defaultValue={d.agentId ?? ""}>
               <option value="">–</option>
@@ -213,6 +254,7 @@ export function BookingForm({
           </Row>
         </Section>
       </div>
+    </form>
 
       <aside className="bk-side">
         <div className="bk-summary">
@@ -226,9 +268,41 @@ export function BookingForm({
           </dl>
           <div className="bk-total"><span>TOTAL</span><span>{money(t.total)}</span></div>
         </div>
-        <button type="submit" className="bk-btn">Create Booking</button>
-        <a href={d.quoteId ? `/quotes/${d.quoteId}` : d.customerId ? `/customers/${d.customerId}` : "/scheduler"} className="bk-btn back">Back</a>
+        {edit ? (
+          <>
+            <button type="submit" form="bk-form" className="bk-btn">Save Changes</button>
+            {edit.status !== "CANCELLED" && (
+              <>
+                <button type="submit" form="bk-form" formAction={cancelBooking} formNoValidate className="bk-btn red"
+                  onClick={confirmFirst(edit.recurring ? "Cancel this recurring service?" : "Cancel this booking?")}>
+                  {edit.recurring ? "Cancel Recurring Service" : "Cancel Booking"}
+                </button>
+                <input type="hidden" name="fee" value={CANCEL_FEE} form="bk-form" />
+                <button type="submit" form="bk-form" formAction={cancelBookingWithFee} formNoValidate className="bk-btn red"
+                  onClick={confirmFirst(`Cancel this booking and charge a ${money(CANCEL_FEE)} fee?`)}>
+                  Cancel Booking with {money(CANCEL_FEE)} Fee
+                </button>
+              </>
+            )}
+            {edit.status === "CANCELLED" && (
+              <button type="submit" form="bk-form" formAction={reactivateBooking} formNoValidate className="bk-btn">Restore Booking</button>
+            )}
+            <a href={`/bookings/new?again=${edit.id}`} className="bk-btn">Book This Again</a>
+            {edit.status === "ACTIVE" && (
+              <button type="submit" form="bk-form" formAction={completeBooking} formNoValidate className="bk-btn orange"
+                onClick={confirmFirst("Mark this cleaning as completed? The customer gets the rating email.")}>
+                Complete
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <button type="submit" form="bk-form" className="bk-btn">Create Booking</button>
+            <a href={d.quoteId ? `/quotes/${d.quoteId}` : d.customerId ? `/customers/${d.customerId}` : "/scheduler"} className="bk-btn back">Back</a>
+          </>
+        )}
+        {children}
       </aside>
-    </form>
+    </div>
   );
 }

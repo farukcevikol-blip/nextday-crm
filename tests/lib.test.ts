@@ -560,3 +560,27 @@ describe("Launch27 booking → scheduler", () => {
     expect(f.city).toBe("Washington");
   });
 });
+
+import { moneyValue, parseEndMin, priceFields } from "../src/lib/launch27Schedule";
+
+describe("Launch27 booking → booking page (time range + prices)", () => {
+  it("uses the booking's time range when it is longer than an arrival window", () => {
+    expect(parseEndMin("10:00am - 2:00pm")).toBe(840);
+    const f = scheduleFields({ service_date: "2026-12-17", service_time: "10:00am - 2:00pm", time_estimate: "3 hours", service: "Move out cleaning" });
+    expect(f.startMin).toBe(600);
+    expect(f.durationMin).toBe(240);
+  });
+  it("reads money", () => {
+    expect(moneyValue("$1,050.00")).toBe(1050);
+    expect(moneyValue("-$10.00")).toBe(-10);
+    expect(moneyValue("($10.00)")).toBe(-10);
+    expect(moneyValue("")).toBeNull();
+  });
+  it("maps the price breakdown; a missing adjustment is the difference to the total", () => {
+    const p = priceFields({ "Service Price": "$120.00", Total: "$110.00" });
+    expect(p.servicePrice).toBe(120);
+    expect(p.amount).toBe(110);
+    expect(p.adjustment).toBe(-10);
+    expect(priceFields({ price_adjustment: "-10", service_price: "120", final_price: "110" }).adjustment).toBe(-10);
+  });
+});

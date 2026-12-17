@@ -145,6 +145,7 @@ model Booking {
   ratingComment     String?
   ratedAt           DateTime?
   cancelledAt       DateTime?
+  cancelFee         Decimal?      @db.Decimal(10, 2) // set by "Cancel Booking with fee"
   completedAt       DateTime?
   // QuickBooks Online invoice
   qbInvoiceId       String?

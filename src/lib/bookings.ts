@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { dayToDate, isDate } from "@/lib/calendar";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
-import { bookingTotals } from "@/lib/bookingOptions";
+import { CANCEL_FEE, bookingTotals } from "@/lib/bookingOptions";
 import { ensureCustomer } from "@/lib/customerLink";
 import { requestRating } from "@/lib/ratingRequest";
 import { isRecurring } from "@/lib/teamKpi";
@@ -133,12 +133,103 @@ export async function createBooking(form: FormData) {
   redirect(`/scheduler?view=day&date=${date}&booked=${booking.id}`);
 }
 
-/** Staff: cancel a booking made in the CRM. */
+/** Staff: cancel a booking (no fee). */
 export async function cancelBooking(form: FormData) {
   const id = String(form.get("id") ?? "");
-  await prisma.booking.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+  await prisma.booking.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelFee: null } });
   for (const p of ["/quotes", "/scheduler", "/"]) revalidatePath(p);
   redirect(`/bookings/${id}`);
+}
+
+/** Like Launch27: late cancel. The booking is cancelled and the fee is what the customer owes. */
+export async function cancelBookingWithFee(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const fee = dec(form, "fee") ?? CANCEL_FEE;
+  await prisma.booking.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelFee: fee } });
+  for (const p of ["/quotes", "/scheduler", "/"]) revalidatePath(p);
+  redirect(`/bookings/${id}`);
+}
+
+/** Staff: undo a cancellation (the booking goes back on the scheduler). */
+export async function reactivateBooking(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  await prisma.booking.update({ where: { id }, data: { status: "ACTIVE", cancelledAt: null, cancelFee: null, completedAt: null } });
+  for (const p of ["/quotes", "/scheduler", "/"]) revalidatePath(p);
+  redirect(`/bookings/${id}`);
+}
+
+/** Staff: "Save Changes" on the booking page (same form as New Booking). */
+export async function updateBooking(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const back = (err: string) => redirect(`/bookings/${id}?error=${encodeURIComponent(err)}`);
+  const b = await prisma.booking.findUnique({ where: { id } });
+  if (!b) back("Booking not found");
+  const date = str(form, "date");
+  const startMin = Number(form.get("startMin"));
+  const endMin = Number(form.get("endMin"));
+  if (!isDate(date ?? undefined)) back("Pick a date");
+  if (!(startMin >= 0 && endMin > startMin)) back("End time must be after start time");
+  const servicePrice = dec(form, "servicePrice");
+  if (servicePrice == null || servicePrice < 0) back("Enter the service price (0 for a free job)");
+  const t = bookingTotals({
+    service: servicePrice!,
+    extras: dec(form, "extrasAmount") ?? 0,
+    discount: dec(form, "discountAmount") ?? 0,
+    adjustment: dec(form, "adjustment") ?? 0,
+    finalPrice: dec(form, "finalPrice"),
+    tip: dec(form, "tip") ?? 0,
+  });
+  await prisma.booking.update({
+    where: { id },
+    data: {
+      serviceDate: dayToDate(date!),
+      startMin,
+      durationMin: endMin - startMin,
+      address: str(form, "address"),
+      city: str(form, "city"),
+      state: str(form, "state"),
+      zip: str(form, "zip"),
+      frequency: str(form, "frequency"),
+      serviceType: str(form, "serviceType"),
+      package: str(form, "package"),
+      extraHours: dec(form, "extraHours"),
+      servicePrice: t.service,
+      extrasAmount: t.extras,
+      discountCode: str(form, "discountCode"),
+      discountAmount: t.discount,
+      adjustment: t.adjustment,
+      tip: t.tip,
+      amount: t.total,
+      paymentMethod: str(form, "paymentMethod"),
+      teamId: str(form, "teamId"),
+      requestedTeamId: str(form, "requestedTeamId"),
+      teamHasKey: form.get("teamHasKey") === "on",
+      smsReminders: form.get("smsReminders") === "on",
+      notes: str(form, "notes"),
+      customerNotes: str(form, "customerNotes"),
+      agentId: str(form, "agentId"),
+    },
+  });
+  // Contact details live on the customer record (lead keeps its own unique phone/email).
+  if (b!.customerId) {
+    const phone = normalizePhone(str(form, "phone"));
+    const email = normalizeEmail(str(form, "email"));
+    const name = [str(form, "firstName"), str(form, "lastName")].filter(Boolean).join(" ") || null;
+    await prisma.customer.update({
+      where: { id: b!.customerId },
+      data: {
+        name: name ?? undefined,
+        phone: phone ?? undefined,
+        email: email ?? undefined,
+        address: str(form, "address") ?? undefined,
+        city: str(form, "city") ?? undefined,
+        state: str(form, "state") ?? undefined,
+        zip: str(form, "zip") ?? undefined,
+      },
+    });
+  }
+  for (const p of ["/bookings", "/scheduler", "/"]) revalidatePath(p);
+  redirect(`/bookings/${id}?saved=1`);
 }
 
 /** Staff: the cleaning is done. */
