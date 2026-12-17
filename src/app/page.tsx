@@ -27,7 +27,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     prisma.booking.findMany({ where: { createdAt: when, leadId: { not: null } } }),
     // Texts sent to customers (test mode counts too until Twilio is live).
     prisma.message.findMany({
-      where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: when, leadId: { not: null } },
+      where: { channel: "sms", direction: "out", via: null, status: { in: ["sent", "test"] }, createdAt: when, leadId: { not: null } },
       select: { quote: { select: { agentId: true } }, lead: { select: { agentId: true } } },
     }),
     // Every leg, to find inbound calls that no agent answered (missed calls).

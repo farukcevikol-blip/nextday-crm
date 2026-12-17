@@ -9,6 +9,7 @@ import {
 } from "@/lib/zoom";
 import { ingestZoomCall, ingestZoomRecording, logWebhookEvent } from "@/lib/ingest";
 import { recordCallLegs, recordSms, ZOOM_SMS_EVENTS } from "@/lib/callReport";
+import { parseZoomTextEvent, saveZoomText, ZOOM_TEXT_EVENTS } from "@/lib/zoomTexts";
 
 export async function POST(req: Request) {
   const secret = process.env.ZOOM_WEBHOOK_SECRET;
@@ -42,9 +43,12 @@ export async function POST(req: Request) {
     for (const r of recs) if (await ingestZoomRecording(r)) kept++;
     return NextResponse.json({ recordings: kept });
   }
-  if (ZOOM_SMS_EVENTS.has(body.event)) {
-    await recordSms(body); // Reports page only
-    return NextResponse.json({ sms: true });
+  if (ZOOM_TEXT_EVENTS.has(body.event)) {
+    if (ZOOM_SMS_EVENTS.has(body.event)) await recordSms(body); // Reports page (sent texts per agent)
+    // The lead's / customer's Texts page in the CRM (sent and received).
+    const text = parseZoomTextEvent(body);
+    const saved = text ? await saveZoomText(text) : false;
+    return NextResponse.json({ sms: true, conversation: saved });
   }
   if (!ZOOM_CALL_EVENTS.has(body.event)) return NextResponse.json({ ignored: body.event });
 

@@ -7,6 +7,7 @@ import { addDays } from "./calendar";
 import { prisma } from "./db";
 import { normalizePhone } from "./phone";
 import { NDC, ZOOM_CALL_EVENTS, callDuration, isAnswered } from "./zoom";
+import { parseZoomText, saveZoomText } from "./zoomTexts";
 
 type Rec = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
@@ -361,6 +362,7 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
   let stored = 0;
   let done = 0;
   let already = 0;
+  let conversation = 0; // texts newly added to lead/customer conversations
   let sample: Rec | null = null;
   await pool([...sessions], 3, async ([sessionId, userId]) => {
     let next = "";
@@ -370,7 +372,11 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
         const hist = (data.sms_histories as Rec[] | undefined) ?? [];
         if (!sample) sample = { keys: Object.keys(data), count: hist.length, first: hist[0] ? { direction: hist[0].direction, date_time: hist[0].date_time, sender: hist[0].sender, has_id: !!hist[0].message_id } : null };
         for (const h of hist) {
-          if (!["out", "outbound"].includes(String(h.direction ?? "").toLowerCase())) continue;
+          const outgoing = ["out", "outbound"].includes(String(h.direction ?? "").toLowerCase());
+          // Every text (both ways) also goes on the matching Next Day lead's / customer's Texts page.
+          const text = parseZoomText(h, outgoing ? "out" : "in");
+          if (text && (await saveZoomText(text))) conversation++;
+          if (!outgoing) continue;
           const sender = (h.sender ?? {}) as Rec;
           const so = (sender.owner ?? {}) as Rec;
           const senderId = (so.type === "user" ? str(so.id) : null) ?? idByName.get(String(sender.display_name ?? "").toLowerCase()) ?? userId;
@@ -395,6 +401,7 @@ export async function syncZoomSms(fromDay: string, toDay: string, budgetMs = 240
   return {
     stored,
     already,
+    conversation,
     sessions: sessions.size,
     sessionsRead: done,
     finished: done === sessions.size,
@@ -599,7 +606,8 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
     addText(k, c.company);
   }
   const crmTexts = await prisma.message.findMany({
-    where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since, lt: until }, leadId: { not: null } },
+    // via "zoom" = copies of Zoom texts, already counted from SmsLog above.
+    where: { channel: "sms", direction: "out", via: null, status: { in: ["sent", "test"] }, createdAt: { gte: since, lt: until }, leadId: { not: null } },
     select: { quote: { select: { agent: { select: { id: true, name: true, zoomExtId: true } } } }, lead: { select: { agent: { select: { id: true, name: true, zoomExtId: true } } } } },
   });
   for (const t of crmTexts) {

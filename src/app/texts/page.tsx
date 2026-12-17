@@ -14,14 +14,19 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
   const range = parseRange(sp);
   const { since, until, days, qs } = range;
   const all = await prisma.message.findMany({
-    where: { channel: "sms", direction: "out", status: { in: ["sent", "test"] }, createdAt: { gte: since, lt: until }, leadId: { not: null } },
+    where: { channel: "sms", direction: "out", via: null, status: { in: ["sent", "test"] }, createdAt: { gte: since, lt: until }, leadId: { not: null } },
     orderBy: { createdAt: "desc" },
     include: { lead: { select: { id: true, name: true, agent: { select: { id: true, name: true } } } }, quote: { select: { agent: { select: { id: true, name: true } } } } },
   });
   // Same attribution as the dashboard: the quote's agent, else the lead's agent.
   const crm = all.map((m) => ({ id: m.id, at: m.createdAt, to: m.to, lead: m.lead, agent: m.quote?.agent ?? m.lead?.agent ?? null, body: m.body as string | null, status: m.status === "test" ? "Test mode" : "Sent (CRM)" }));
-  // Texts sent from Zoom Phone to Next Day leads (Zoom gives no message text here).
-  const zoom = (await zoomTextsToLeads(since, until)).map((t) => ({ id: t.id, at: t.sentAt, to: t.to, lead: t.lead, agent: t.agent, body: null as string | null, status: "Sent (Zoom)" }));
+  // Texts sent from Zoom Phone to Next Day leads.
+  const zoomSent = await zoomTextsToLeads(since, until);
+  // The message text, from the copy saved on the lead's Texts page (older Zoom texts may have none).
+  const bodies = new Map(
+    (await prisma.message.findMany({ where: { via: "zoom", providerId: { in: zoomSent.map((t) => t.id) } }, select: { providerId: true, body: true } })).map((m) => [m.providerId!, m.body]),
+  );
+  const zoom = zoomSent.map((t) => ({ id: t.id, at: t.sentAt, to: t.to, lead: t.lead, agent: t.agent, body: bodies.get(t.id) ?? null, status: "Sent (Zoom)" }));
   const rows = [...crm, ...zoom].sort((a, b) => b.at.getTime() - a.at.getTime()).filter((r) => !sp.agent || r.agent?.id === sp.agent);
   return (
     <>
