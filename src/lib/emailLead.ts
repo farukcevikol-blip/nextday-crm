@@ -1,0 +1,174 @@
+import type { LeadSource } from "@prisma/client";
+import { normalizeEmail, normalizePhone } from "./phone";
+import { mapSource } from "./launch27";
+
+/**
+ * Lead emails that arrive at info@nextdaycleaning.com (website form, Yelp, Angi, Thumbtack...)
+ * reach the CRM through a forwarding rule + Zapier ("Email by Zapier" → webhook). Zapier's field
+ * names vary, so the incoming body is first normalized, then the text is read for the customer's
+ * name / phone / email / address with simple "Label: value" rules.
+ */
+export type InboundEmail = {
+  from: string | null; // sender address
+  fromName: string | null;
+  replyTo: string | null;
+  subject: string;
+  text: string;
+  messageId: string | null;
+};
+
+export type ParsedLead = {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  service: string | null;
+  source: LeadSource;
+  sourceLabel: string; // e.g. "Yelp", "Website form"
+};
+
+const str = (v: unknown): string | null => {
+  if (typeof v === "string") return v.trim() || null;
+  if (typeof v === "number") return String(v);
+  return null;
+};
+
+function pick(body: Record<string, unknown>, keys: string[]): string | null {
+  for (const k of keys) {
+    const v = str(body[k]);
+    if (v) return v;
+  }
+  return null;
+}
+
+/** "Jane Doe <jane@x.com>" → { name, email } */
+export function splitAddress(v: string | null): { name: string | null; email: string | null } {
+  if (!v) return { name: null, email: null };
+  const m = v.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  if (m) return { name: m[1].trim() || null, email: normalizeEmail(m[2]) };
+  const e = v.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/);
+  return { name: null, email: normalizeEmail(e?.[0]) };
+}
+
+function htmlToText(html: string): string {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|tr|li|h\d)>/gi, "\n")
+    .replace(/<\/t[dh]>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+/** Accepts Zapier "Email by Zapier", Mailgun/Postmark-style or our own field names. */
+export function normalizeInboundEmail(body: Record<string, unknown>): InboundEmail {
+  const fromRaw = pick(body, ["from", "from__email", "from_email", "sender", "From"]);
+  const fromSplit = splitAddress(fromRaw);
+  const html = pick(body, ["body_html", "html", "HtmlBody", "body-html"]);
+  const text = pick(body, ["body_plain", "text", "plain", "TextBody", "body-plain", "body", "stripped-text"]) ?? (html ? htmlToText(html) : "");
+  return {
+    from: fromSplit.email,
+    fromName: pick(body, ["from__name", "from_name", "FromName"]) ?? fromSplit.name,
+    replyTo: splitAddress(pick(body, ["reply_to", "reply_to__email", "replyTo", "ReplyTo", "Reply-To"])).email,
+    subject: pick(body, ["subject", "Subject"]) ?? "",
+    text: text.replace(/\r\n?/g, "\n").slice(0, 20000),
+    messageId: pick(body, ["message_id", "messageId", "MessageID", "Message-Id", "id"]),
+  };
+}
+
+const OUR_DOMAIN = "nextdaycleaning.com";
+// Addresses that send on behalf of a customer; never the customer's own email.
+const SYSTEM_SENDER = /(no-?reply|do-?not-?reply|notification|mailer|bounce|wordpress|zapier|forms?@|support@|leads?@)/i;
+const PLATFORM_DOMAINS = /(yelp\.com|angi\.com|angieslist\.com|homeadvisor\.com|thumbtack\.com|google\.com|monarcsoft\.com|launch27\.com|bark\.com|nextdoor\.com)$/i;
+
+function isCustomerEmail(e: string | null): e is string {
+  if (!e) return false;
+  const domain = e.split("@")[1] ?? "";
+  return !domain.endsWith(OUR_DOMAIN) && !PLATFORM_DOMAINS.test(domain) && !SYSTEM_SENDER.test(e);
+}
+
+/** Values written as "Label: value" (or label on one line, value on the next). */
+function labeled(text: string, labels: RegExp): string | null {
+  const lines = text.split("\n").map((l) => l.replace(/^[\s*>•-]+/, "").trim());
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^([A-Za-z][A-Za-z '’()/#-]{0,40}?)\s*[:：]\s*(.*)$/);
+    if (m && labels.test(m[1].trim())) {
+      const v = m[2].trim() || (lines[i + 1] && !/[:：]/.test(lines[i + 1]) ? lines[i + 1] : "");
+      if (v) return v;
+    }
+    // Label alone on its line (e.g. an HTML table cell), value on the next line.
+    if (labels.test(lines[i]) && lines[i + 1] && !/[:：]/.test(lines[i + 1])) return lines[i + 1];
+  }
+  return null;
+}
+
+const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\b[2-9]\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
+const OUR_PHONES = new Set<string>(); // add company numbers here if forms echo them
+
+export function detectSource(email: InboundEmail, text: string): { source: LeadSource; label: string } {
+  const hay = `${email.from ?? ""} ${email.subject}`.toLowerCase();
+  if (hay.includes("yelp")) return { source: "YELP", label: "Yelp" };
+  if (hay.includes("angi") || hay.includes("homeadvisor")) return { source: "ANGI", label: "Angi" };
+  if (hay.includes("thumbtack")) return { source: "OTHER", label: "Thumbtack" };
+  if (hay.includes("google")) return { source: "GOOGLE", label: "Google" };
+  const heard = labeled(text, /^(how did you (hear|find)( about us)?|referral source|lead source|source)$/i);
+  if (heard) {
+    const s = mapSource(heard);
+    if (s !== "OTHER") return { source: s, label: heard.slice(0, 40) };
+  }
+  return { source: "OTHER", label: "Website form" };
+}
+
+export function parseLeadEmail(email: InboundEmail): ParsedLead {
+  const text = email.text;
+  const first = labeled(text, /^(first name|first)$/i);
+  const last = labeled(text, /^(last name|last|surname)$/i);
+  let name =
+    labeled(text, /^(name|full name|your name|customer name|customer|contact name|client name)$/i) ??
+    ([first, last].filter(Boolean).join(" ") || null);
+
+  const phoneLabel = labeled(text, /^(phone|phone number|your phone|mobile|cell|cell phone|telephone|tel|contact number|customer phone)$/i);
+  let phone = normalizePhone(phoneLabel);
+  if (!phone) {
+    for (const m of text.matchAll(PHONE_RE)) {
+      const p = normalizePhone(m[0]);
+      if (p && !OUR_PHONES.has(p)) { phone = p; break; }
+    }
+  }
+
+  const emailLabel = splitAddress(labeled(text, /^(email|e-mail|email address|your email|customer email)$/i)).email;
+  let customerEmail = isCustomerEmail(emailLabel) ? emailLabel : null;
+  if (!customerEmail && isCustomerEmail(email.replyTo)) customerEmail = email.replyTo;
+  if (!customerEmail && isCustomerEmail(email.from)) customerEmail = email.from;
+  if (!customerEmail) {
+    const found = text.match(/[\w.+'-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [];
+    customerEmail = found.map((e) => normalizeEmail(e)).find(isCustomerEmail) ?? null;
+  }
+
+  // A person writing directly (not via a form) — use their display name.
+  if (!name && customerEmail && customerEmail === email.from && email.fromName) name = email.fromName;
+
+  const address =
+    labeled(text, /^(address|street address|service address|home address|location)$/i) ??
+    labeled(text, /^(zip|zip code|zipcode|postal code)$/i);
+  const service = labeled(text, /^(service|service type|type of service|type of cleaning|cleaning type|frequency|job type|project)$/i);
+  const src = detectSource(email, text);
+
+  if (name) name = name.replace(/\s+/g, " ").slice(0, 80);
+  return {
+    name: name || null,
+    phone,
+    email: customerEmail,
+    address: address?.slice(0, 200) ?? null,
+    service: service?.slice(0, 80) ?? null,
+    source: src.source,
+    sourceLabel: src.label,
+  };
+}
