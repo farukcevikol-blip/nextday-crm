@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/db";
 import { computeAgentKpis, conversionBySource } from "@/lib/kpi";
-import { missedByDay, missedCalls } from "@/lib/missedCalls";
-import { label } from "@/lib/calendar";
+import { missedCalls } from "@/lib/missedCalls";
 import { parseRange } from "@/lib/dateRange";
 import { RangeForm } from "@/components/RangeForm";
 import { launch27OnlyBookings } from "@/lib/existingBookings";
@@ -14,7 +13,9 @@ const usd = (v: number | null) => (v === null ? "–" : `$${v.toLocaleString("en
 const cell = { textAlign: "right" as const };
 
 export default async function KpiPage({ searchParams }: { searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
-  const range = parseRange(await searchParams);
+  const sp = await searchParams;
+  // The dashboard opens on Today (user); other ranges via the buttons.
+  const range = parseRange({ ...sp, days: sp.days ?? "1" });
   const { since, until, days, qs } = range;
   const when = { gte: since, lt: until };
 
@@ -35,7 +36,6 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   ]);
   // Later calls are loaded too, so call-backs after the range are still seen.
   const missed = missedCalls(allCalls).filter((m) => m.startedAt < until);
-  const missedDays = missedByDay(missed);
   // One shared login, so a text counts for the agent of its quote, else the lead's agent.
   const textsBy = new Map<string, number>();
   for (const t of texts) {
@@ -106,31 +106,6 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
         <a href={`/texts?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Texts sent</div><div className="value">{textsTotal}</div></a>
       </div>
-      <h2>Missed calls per day</h2>
-      {missedDays.length === 0 ? (
-        <p className="muted-s">No missed calls in this period.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th style={{ textAlign: "left" }}>Day</th>
-              <th style={cell}>Missed calls</th>
-              <th style={cell}>Different callers</th>
-              <th style={cell}>Not called back</th>
-            </tr>
-          </thead>
-          <tbody>
-            {missedDays.map((d) => (
-              <tr key={d.day}>
-                <td><a href={`/calls/missed?day=${d.day}`} className="num-link">{label(d.day, { weekday: "short", month: "short", day: "numeric" })}</a></td>
-                <td style={cell}><strong>{d.missed}</strong></td>
-                <td style={cell}>{d.callers}</td>
-                <td style={{ ...cell, color: d.notCalledBack ? "#c62828" : undefined }}>{d.notCalledBack}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
       <h2>Agent performance</h2>
       <table>
         <thead>
