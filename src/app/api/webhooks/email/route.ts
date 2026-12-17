@@ -36,6 +36,7 @@ export async function POST(req: Request) {
     fromName: email.fromName,
     subject: email.subject,
     result,
+    keys: Object.keys(raw).slice(0, 40),
     text: email.text.slice(0, 4000),
   });
   return NextResponse.json(result);

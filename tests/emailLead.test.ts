@@ -60,3 +60,17 @@ describe("Monarcsoft lead (forwarded, real format with fake data)", () => {
     expect(p).toMatchObject({ name: "Test Person", email: "test.person@gmail.com", phone: "+17035550142", service: "Onetime Cleaning", sourceLabel: "Monarcsoft" });
   });
 });
+
+describe("Zapier Gmail (unflattened) fields", () => {
+  it("reads nested from / body and prefers the Gmail id", () => {
+    const e = normalizeInboundEmail({
+      id: "1a28445bc1463502",
+      message_id: "<x@y>",
+      from: { email: "info=monarcsoft.com@lc.monarcsoft.com", name: "Monarcsoft Marketing" },
+      subject: "New Lead",
+      body: { plain: "Name: A B\nPhone: 7035550100" },
+    });
+    expect(e).toMatchObject({ from: "info=monarcsoft.com@lc.monarcsoft.com", fromName: "Monarcsoft Marketing", messageId: "1a28445bc1463502" });
+    expect(e.text).toContain("Phone: 7035550100");
+  });
+});
