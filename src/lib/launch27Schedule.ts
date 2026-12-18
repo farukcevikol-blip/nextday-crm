@@ -111,9 +111,18 @@ export function scheduleFields(raw: Raw) {
   };
 }
 
+/** Team names in Launch27's "assigned_teams": "Assigned team(s): Gloria - 0.00%, Saili" → ["Gloria", "Saili"]. */
+export function teamNames(assigned: string): string[] {
+  return assigned
+    .replace(/^\s*assigned\s+teams?(\s*\(s\))?\s*:\s*/i, "")
+    .split(/[,;]/)
+    .map((x) => x.replace(/-\s*[\d.]+%.*$/, "").trim())
+    .filter(Boolean);
+}
+
 /** First team named in Launch27's "assigned_teams" ("Gloria - 0.00%, Saili"); a new team name is added. */
 export async function teamFor(assigned: string) {
-  const names = assigned.split(/[,;]/).map((x) => x.replace(/-\s*[\d.]+%.*$/, "").trim()).filter(Boolean);
+  const names = teamNames(assigned);
   if (!names.length) return null;
   const teams = await prisma.team.findMany({ select: { id: true, name: true } });
   for (const n of names) {

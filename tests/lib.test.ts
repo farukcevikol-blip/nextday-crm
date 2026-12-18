@@ -605,3 +605,12 @@ describe("Teams page lists", () => {
     expect(teamKpiBookings("jobs", rows, from, to, to, "t2").map((b) => b.id)).toEqual(["d"]);
   });
 });
+
+import { teamNames } from "../src/lib/launch27Schedule";
+describe("Launch27 team names", () => {
+  it("drops the 'Assigned team(s):' prefix and percentages", () => {
+    expect(teamNames("Assigned team(s): Glenda")).toEqual(["Glenda"]);
+    expect(teamNames("Assigned team(s): Gloria - 0.00%, Saili")).toEqual(["Gloria", "Saili"]);
+    expect(teamNames("Fast Maid")).toEqual(["Fast Maid"]);
+  });
+});
