@@ -19,6 +19,8 @@ export type L27Row = {
   date: string; // YYYY-MM-DD, New York
   startMin: number;
   durationMin?: number | null;
+  /** Launch27 arrival window in minutes (60 → "7:00AM - 8:00AM"); 0 = a fixed start time. */
+  arrivalWindow?: number | null;
   frequency?: string | null;
   package?: string | null;
   serviceType?: string | null;
@@ -38,6 +40,16 @@ export type L27Row = {
 
 const PAYMENT: Record<string, string> = { paypal: "Credit card", stripe: "Credit card", fspay: "Credit card", cash: "Cash", check: "Check" };
 
+/**
+ * The booking's time range as Launch27 shows it: start + arrival window ("7:00AM - 8:00AM").
+ * Rows from before the arrival window was exported fall back to the length / package.
+ * Arrival window 0 = a fixed start time → no end time (the CRM shows only the start).
+ */
+function rowDuration(r: L27Row, hours: number | null | undefined): number | null {
+  if (r.arrivalWindow != null) return r.arrivalWindow > 0 ? r.arrivalWindow : r.durationMin && r.durationMin > 0 ? r.durationMin : null;
+  return r.durationMin && r.durationMin > 0 ? r.durationMin : hours ? Math.round(hours * 60) : 180;
+}
+
 /** Booking fields for one Launch27 row (pure: no database). */
 export function rowToBooking(r: L27Row) {
   const n = (v: number | null | undefined) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -48,7 +60,7 @@ export function rowToBooking(r: L27Row) {
     launch27Id: String(r.launch27Id),
     serviceDate: new Date(`${r.date}T00:00:00Z`),
     startMin: r.startMin,
-    durationMin: r.durationMin && r.durationMin > 0 ? r.durationMin : hours ? Math.round(hours * 60) : 180,
+    durationMin: rowDuration(r, hours),
     address: r.address ?? null,
     city: r.city ?? null,
     state: r.state ?? null,
