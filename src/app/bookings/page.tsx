@@ -45,6 +45,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
         {view === "active" && <BookingFilter value={filter} />}
         <a href={`/bookings/export?${new URLSearchParams({ view, filter })}`} className="bk-btn back" style={{ padding: "9px 16px", fontSize: 14 }}>Download CSV</a>
+        <a href="/bookings/import" className="bk-btn back" style={{ padding: "9px 16px", fontSize: 14 }}>Import from Launch27</a>
         <a href="/bookings/new" className="bk-btn" style={{ padding: "9px 16px", fontSize: 14, background: "var(--brand)" }}>＋ New Booking</a>
         <div className="pills" style={{ margin: "0 0 0 auto" }}>
           <a href={link(1)}>«</a>

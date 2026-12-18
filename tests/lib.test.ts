@@ -614,3 +614,21 @@ describe("Launch27 team names", () => {
     expect(teamNames("Fast Maid")).toEqual(["Fast Maid"]);
   });
 });
+
+import { isPlaceholder, rowToBooking } from "../src/lib/launch27Import";
+describe("Launch27 import rows", () => {
+  const row = { launch27Id: "175277", date: "2026-12-19", startMin: 420, package: "Deep House Cleaning 6 Labor Hours", frequency: "One Time", services: 239, adjustment: 121, total: 360, payment: "paypal", staffNotes: "card 4111 1111 1111 1111" };
+  it("maps a booking", () => {
+    const b = rowToBooking(row);
+    expect(b.durationMin).toBe(360);
+    expect(b.amount).toBe(360);
+    expect(b.adjustment).toBe(121);
+    expect(b.paymentMethod).toBe("Credit card");
+    expect(b.notes).toBeNull(); // card number dropped
+    expect(rowToBooking({ ...row, package: "Recurring Service", frequency: "Monthly" }).durationMin).toBe(180);
+  });
+  it("skips company placeholder slots", () => {
+    expect(isPlaceholder({ ...row, name: "FAST MAID RESERVE" })).toBe(true);
+    expect(isPlaceholder({ ...row, name: "Jose Flores" })).toBe(false);
+  });
+});
