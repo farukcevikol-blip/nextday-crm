@@ -169,6 +169,8 @@ async function recurringJobs(from: string, to: string): Promise<Job[]> {
   return out;
 }
 const NO_TEAM = "__none";
+/** Every team's working hours (green "Available time", like Launch27): 7 AM – 7 PM. */
+const AVAIL_FROM = 7 * 60, AVAIL_TO = 19 * 60;
 const ROW = 28; // px, must match .sched td height
 const FIRST = 6 * 60;
 
@@ -176,7 +178,7 @@ function JobBlock({ j, color }: { j: Job; color: string }) {
   const height = Math.max(1, j.durationMin / 30) * ROW - 3;
   const time = `${minutesLabel(j.startMin)} – ${minutesLabel(j.startMin + j.durationMin)}`;
   return (
-    <a href={j.href ?? "#"} className={`sched-job${j.repeat ? " repeat" : ""}`} style={{ height, background: `${color}26`, borderLeft: `3px solid ${color}` }} title={`${j.title} · ${time}${j.repeat ? " · recurring" : ""}`}>
+    <a href={j.href ?? "#"} className={`sched-job${j.repeat ? " repeat" : ""}`} style={{ height, background: `linear-gradient(${color}26, ${color}26), #fff`, borderLeft: `3px solid ${color}` }} title={`${j.title} · ${time}${j.repeat ? " · recurring" : ""}`}>
       <strong>{j.repeat ? "↻ " : ""}{j.title}</strong>
       {time}
       {j.service && <div>{j.service}</div>}
@@ -220,7 +222,7 @@ function DayGrid({ teams, jobs }: { teams: TeamRow[]; jobs: Job[] }) {
           <tr key={s} className={i % 2 ? "half" : "hour"}>
             <td className="time">{i % 2 ? "" : s}</td>
             {teams.map((t) => (
-              <td key={t.id} className="slot">
+              <td key={t.id} className={`slot${t.id !== NO_TEAM && FIRST + i * 30 >= AVAIL_FROM && FIRST + i * 30 < AVAIL_TO ? " avail" : ""}`}>
                 {at(t.id, i).map((j) => <JobBlock key={j.id} j={j} color={t.color} />)}
               </td>
             ))}
@@ -371,10 +373,15 @@ function DayRows({ teams, jobs }: GridProps) {
           <div key={t.id} className="hday-row" style={{ height: 14 + laneCount * 44 }}>
             <div className="hday-team" style={{ borderLeft: `3px solid ${t.color}` }}><TeamHead t={t} /></div>
             <div className="hday-track" style={{ width }}>
+              {t.id !== NO_TEAM && (
+                <div className="hday-avail" style={{ left: x(AVAIL_FROM), width: x(AVAIL_TO) - x(AVAIL_FROM) }}>
+                  {mine.some((j) => j.startMin < AVAIL_FROM + 120) ? null : <span>Available time</span>}
+                </div>
+              )}
               {hours.map((h) => <div key={h} className="hday-line" style={{ left: x(h * 60) }} />)}
               {placed.map(({ j, lane }) => (
                 <a key={j.id} href={j.href ?? "#"} className={`sched-job hday-job${j.repeat ? " repeat" : ""}`}
-                  style={{ left: x(j.startMin) + 2, width: Math.max(40, (j.durationMin / 60) * HOUR_PX - 4), top: 7 + lane * 44, height: 40, background: `${t.color}26`, borderLeft: `3px solid ${t.color}` }}
+                  style={{ left: x(j.startMin) + 2, width: Math.max(40, (j.durationMin / 60) * HOUR_PX - 4), top: 7 + lane * 44, height: 40, background: `linear-gradient(${t.color}26, ${t.color}26), #fff`, borderLeft: `3px solid ${t.color}` }}
                   title={`${j.title} · ${minutesLabel(j.startMin)} – ${minutesLabel(j.startMin + j.durationMin)}`}>
                   <strong>{j.repeat ? "↻ " : ""}{j.title}</strong>
                   {minutesLabel(j.startMin)} – {minutesLabel(j.startMin + j.durationMin)}{j.service ? ` · ${j.service}` : ""}
