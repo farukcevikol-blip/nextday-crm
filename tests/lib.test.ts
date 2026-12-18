@@ -556,7 +556,8 @@ describe("Launch27 booking → scheduler", () => {
     const f = scheduleFields({ service_date: "2026-12-23", service_time: "7:00am - 8:00am", city: "Washington", frequency: "One Time", service: "Up to 600 sqft. (Up to 2 hours with 2 cleaners)" });
     expect(f.serviceDate?.toISOString()).toBe("2026-12-23T00:00:00.000Z");
     expect(f.startMin).toBe(420);
-    expect(f.durationMin).toBe(120);
+    expect(f.durationMin).toBe(60); // arrival window 7–8 AM, as Launch27 shows it
+    expect(scheduleFields({ service_date: "2026-12-23", service_time: "7:00am", service: "Up to 2 hours" }).durationMin).toBe(120);
     expect(f.city).toBe("Washington");
   });
 });
@@ -626,6 +627,9 @@ describe("Launch27 import rows", () => {
     expect(b.paymentMethod).toBe("Credit card");
     expect(b.notes).toBeNull(); // card number dropped
     expect(rowToBooking({ ...row, package: "Recurring Service", frequency: "Monthly" }).durationMin).toBe(180);
+    // the arrival window wins: Launch27 shows 7:00AM - 8:00AM
+    expect(rowToBooking({ ...row, arrivalWindow: 60 }).durationMin).toBe(60);
+    expect(rowToBooking({ ...row, arrivalWindow: 0 }).durationMin).toBeNull();
   });
   it("skips company placeholder slots", () => {
     expect(isPlaceholder({ ...row, name: "FAST MAID RESERVE" })).toBe(true);

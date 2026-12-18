@@ -94,9 +94,9 @@ export function scheduleFields(raw: Raw) {
   const estimate = pick(raw, "time_estimate", "duration", "estimated_time", "length");
   const endMin = parseEndMin(serviceTime);
   // The booking's own time range ("10:00am - 2:00pm", as Launch27's booking header shows it) wins;
-  // a range of 1 hour or less is only an arrival window → Launch27's estimate, else the package.
+  // no range → Launch27's estimate, else the package.
   const durationMin =
-    startMin != null && endMin != null && endMin - startMin > 60 ? endMin - startMin : parseDurationMin(estimate, service);
+    startMin != null && endMin != null && endMin > startMin ? endMin - startMin : parseDurationMin(estimate, service);
   return {
     serviceDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null,
     startMin,
