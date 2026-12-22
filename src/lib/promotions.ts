@@ -31,6 +31,7 @@ export type AudienceLead = {
 export async function promotionAudience(): Promise<AudienceLead[]> {
   const sel = { status: true, frequency: true, serviceDate: true, createdAt: true } as const;
   const leads = await prisma.lead.findMany({
+    where: { status: { not: "SPAM" } },
     orderBy: { createdAt: "desc" },
     select: {
       id: true, name: true, phone: true, email: true, status: true, createdAt: true,

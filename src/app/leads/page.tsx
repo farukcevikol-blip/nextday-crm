@@ -30,7 +30,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   };
   const leads = await prisma.lead.findMany({
     where: {
-      ...(status ? { status } : {}),
+      // Spam leads are hidden unless the Spam filter is picked.
+      ...(status ? { status } : { status: { not: "SPAM" as const } }),
       ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
       ...(range ? { createdAt: { gte: range.since, lt: range.until } } : {}),
     },

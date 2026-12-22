@@ -10,6 +10,7 @@ export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
   { value: "BOOKED", label: "Booked" },
   { value: "RECURRING", label: "Recurring" },
   { value: "LOST", label: "Lost" },
+  { value: "SPAM", label: "Spam" },
 ];
 
 export const statusLabel = (s: LeadStatus) =>

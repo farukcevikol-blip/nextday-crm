@@ -28,6 +28,7 @@ enum LeadStatus {
   RECURRING // booked as a recurring customer
   LOST
   NURTURE // legacy, not offered in the UI
+  SPAM // not a real customer (robocall, wrong number, sales call): left out of counts
 }
 
 enum BookingStatus {
