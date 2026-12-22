@@ -52,6 +52,7 @@ model User {
   active         Boolean   @default(true)
   sessionVersion Int       @default(0) // bump to sign the user out everywhere
   lastLoginAt    DateTime?
+  lastFailedAt   DateTime? // last sign-in with a wrong password
   createdAt      DateTime  @default(now())
 }
 

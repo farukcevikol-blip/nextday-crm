@@ -15,10 +15,19 @@ export async function POST(req: NextRequest) {
   if (owner && ownerPass && safeEqual(u, owner) && safeEqual(p, ownerPass)) {
     token = await makeSession(OWNER_ID, 0);
   } else if (u && p) {
-    const user = await prisma.user.findUnique({ where: { username: u.toLowerCase() } });
+    // Username, or the person's name if no username matches (people often type their name).
+    const key = u.toLowerCase();
+    const user =
+      (await prisma.user.findUnique({ where: { username: key } })) ??
+      (await prisma.user.findMany({ where: { name: { equals: u, mode: "insensitive" } }, take: 2 }).then((r) => (r.length === 1 ? r[0] : null)));
     if (user?.active && (await checkPassword(p, user.passwordHash))) {
       token = await makeSession(user.id, user.sessionVersion);
       await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    } else {
+      // Shown on the Users page so an admin can see why someone can't sign in (never the password).
+      const reason = !user ? "unknown_user" : !user.active ? "login_off" : "wrong_password";
+      if (user && reason === "wrong_password") await prisma.user.update({ where: { id: user.id }, data: { lastFailedAt: new Date() } });
+      await prisma.webhookEvent.create({ data: { source: "login", event: reason, body: { username: u.slice(0, 60), userId: user?.id ?? null } } });
     }
   }
   if (!token) {
