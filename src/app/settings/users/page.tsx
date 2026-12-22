@@ -1,0 +1,77 @@
+import { prisma } from "@/lib/db";
+import { currentUser } from "@/lib/currentUser";
+import { MIN_PASSWORD } from "@/lib/passwords";
+import { createUser, resetUserPassword, setUserActive, setUserRole } from "@/lib/userActions";
+
+export const dynamic = "force-dynamic";
+
+const fmt = (d: Date | null) => (d ? d.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }) : "never");
+
+/** Admins add people, choose Admin or Staff, change passwords and turn logins off. */
+export default async function UsersPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const sp = await searchParams;
+  const me = await currentUser();
+  const users = await prisma.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] });
+  return (
+    <>
+      <h1>Users</h1>
+      <p className="muted-s">
+        Everyone signs in with their own username and password. <strong>Admin</strong> can also open this page and the Event log;
+        <strong> Staff</strong> can use everything else. Turning a login off signs that person out right away.
+      </p>
+      {sp.ok && <p style={{ color: "var(--brand-dark)", fontWeight: 600 }}>✓ {sp.ok}</p>}
+      {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ {sp.error}</p>}
+
+      <div className="card" style={{ maxWidth: 900 }}>
+        <h2 style={{ marginTop: 0, fontSize: 17 }}>Add a person</h2>
+        <form action={createUser} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <label>Name<input name="name" required placeholder="Jane Smith" /></label>
+          <label>Username<input name="username" required placeholder="jane" autoComplete="off" /></label>
+          <label>Password<input name="password" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" placeholder={`at least ${MIN_PASSWORD} characters`} /></label>
+          <label>Access
+            <select name="role" defaultValue="STAFF"><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select>
+          </label>
+          <button type="submit" className="btn">Add</button>
+        </form>
+      </div>
+
+      <table>
+        <thead><tr><th>Name</th><th>Username</th><th>Access</th><th>Last sign in</th><th>New password</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Owner</td><td>{process.env.ADMIN_USER}</td><td>Admin</td><td>–</td>
+            <td colSpan={2} className="muted-s">Main login from Vercel (ADMIN_USER / ADMIN_PASSWORD). Always works.</td>
+          </tr>
+          {users.map((u) => (
+            <tr key={u.id} style={u.active ? undefined : { opacity: 0.55 }}>
+              <td>{u.name}{u.id === me?.id ? " (you)" : ""}</td>
+              <td>{u.username}</td>
+              <td>
+                <form action={setUserRole}>
+                  <input type="hidden" name="id" value={u.id} />
+                  <select name="role" defaultValue={u.role}><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select>
+                  <button type="submit" className="link-btn" style={{ marginLeft: 6 }}>Save</button>
+                </form>
+              </td>
+              <td style={{ whiteSpace: "nowrap" }}>{fmt(u.lastLoginAt)}</td>
+              <td>
+                <form action={resetUserPassword} style={{ display: "flex", gap: 6 }}>
+                  <input type="hidden" name="id" value={u.id} />
+                  <input name="password" type="password" minLength={MIN_PASSWORD} required autoComplete="new-password" placeholder="new password" style={{ width: 150 }} />
+                  <button type="submit" className="link-btn">Change</button>
+                </form>
+              </td>
+              <td>
+                <form action={setUserActive}>
+                  <input type="hidden" name="id" value={u.id} />
+                  <input type="hidden" name="active" value={u.active ? "0" : "1"} />
+                  <button type="submit" className="link-btn">{u.active ? "Turn off login" : "Turn on login"}</button>
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}

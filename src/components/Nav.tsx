@@ -26,7 +26,7 @@ const BOOKING_SUB = [
   { href: "/bookings/export", label: "Download CSV" },
 ];
 
-export function Nav() {
+export function Nav({ isAdmin = false }: { isAdmin?: boolean }) {
   const path = usePathname();
   const params = useSearchParams();
   const onBookings = path === "/bookings";
@@ -47,10 +47,18 @@ export function Nav() {
           : [el],
       )}
       <hr />
-      <a href="/debug" className={path === "/debug" ? "active" : ""}>
-        {icon(<><path d="M12 8v4l2.5 2.5" /><circle cx="12" cy="12" r="9" /></>)}
-        Event log
-      </a>
+      {isAdmin && (
+        <a href="/debug" className={path === "/debug" ? "active" : ""}>
+          {icon(<><path d="M12 8v4l2.5 2.5" /><circle cx="12" cy="12" r="9" /></>)}
+          Event log
+        </a>
+      )}
+      {isAdmin && (
+        <a href="/settings/users" className={path.startsWith("/settings/users") ? "active" : ""}>
+          {icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" /><path d="M19 8v6M16 11h6" /></>)}
+          Users
+        </a>
+      )}
       <a href="/settings/quickbooks" className={path.startsWith("/settings/quickbooks") ? "active" : ""}>
         {icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></>)}
         QuickBooks

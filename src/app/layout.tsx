@@ -1,11 +1,13 @@
 import { Suspense, type ReactNode } from "react";
 import { Nav } from "@/components/Nav";
 import { CreateMenu } from "@/components/CreateMenu";
+import { currentUser } from "@/lib/currentUser";
 import "./globals.css";
 
 export const metadata = { title: "Next Day Cleaning CRM" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const me = await currentUser();
   return (
     <html lang="en">
       <body>
@@ -16,8 +18,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <small>CRM</small>
             </a>
             <CreateMenu />
-            <Suspense><Nav /></Suspense>
-            <form method="post" action="/api/logout" className="logout"><button type="submit" className="link-btn">Sign out</button></form>
+            <Suspense><Nav isAdmin={me?.role === "ADMIN"} /></Suspense>
+            <form method="post" action="/api/logout" className="logout">{me && <span className="muted-s" style={{ marginRight: 8 }}>{me.name}</span>}<button type="submit" className="link-btn">Sign out</button></form>
           </aside>
           <main className="content">{children}</main>
         </div>
