@@ -103,6 +103,83 @@ export function apiBookingToRaw(b: Obj): Obj {
   };
 }
 
+/**
+ * Launch27's API turns is_new_customer off as soon as the booking exists, so it cannot be
+ * used. A customer is new when their Launch27 account was made with this booking (up to
+ * 14 days before it, e.g. after a quote). Recurring customers have much older accounts.
+ */
+const NEW_WINDOW_MS = 14 * 864e5;
+async function customerCreatedAt(token: string, userId: string, cache: Map<string, Date | null>) {
+  if (cache.has(userId)) return cache.get(userId)!;
+  let at: Date | null = null;
+  try {
+    const r = await fetch(`${BASE()}/staff/customers/${encodeURIComponent(userId)}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+    if (r.ok) {
+      const j = (await r.json()) as Obj;
+      const d = j.created_at ? new Date(j.created_at) : null;
+      at = d && !Number.isNaN(d.getTime()) ? d : null;
+    }
+  } catch {
+    at = null;
+  }
+  cache.set(userId, at);
+  return at;
+}
+export const newCustomerByDates = (customerCreated: Date | null, bookingMade: Date) =>
+  !!customerCreated && customerCreated.getTime() >= bookingMade.getTime() - NEW_WINDOW_MS;
+async function isNewCustomer(token: string, userId: unknown, bookingMade: Date, cache: Map<string, Date | null>) {
+  if (userId == null || userId === "") return false;
+  return newCustomerByDates(await customerCreatedAt(token, String(userId), cache), bookingMade);
+}
+
+/**
+ * One-time repair of the first direct read (Dec 22, 2026): it stamped "booked on" with the
+ * read time, used Launch27's always-false is_new_customer, and linked existing customers'
+ * bookings to leads. Fixes the logged records, the bookings' dates and those lead links.
+ */
+export async function repairLaunch27Backfill() {
+  const token = await login();
+  const cache = new Map<string, Date | null>();
+  const readAt = new Date("2026-12-22T17:00:00Z");
+  const out = { flags: 0, dates: 0, unlinked: 0, bookedDates: 0 };
+  // 1. Correct is_new_customer on the records the direct read logged.
+  const events = await prisma.webhookEvent.findMany({ where: { source: "launch27", event: "booking_created", body: { path: ["via"], equals: "launch27_api" } } });
+  const made = new Map<string, { at: Date; isNew: boolean }>();
+  for (const w of events) {
+    const b = { ...((w.body ?? {}) as Obj) };
+    const isNew = await isNewCustomer(token, b.user_id, w.createdAt, cache);
+    made.set(String(b.id), { at: w.createdAt, isNew });
+    if (String(b.is_new_customer) !== String(isNew)) {
+      b.is_new_customer = String(isNew);
+      await prisma.webhookEvent.update({ where: { id: w.id }, data: { body: b } });
+      out.flags++;
+    }
+  }
+  // 2. Bookings the read created: booked on = Launch27 created time; existing customers off the leads.
+  const bookings = await prisma.booking.findMany({ where: { launch27Id: { not: null }, createdAt: { gte: readAt } } });
+  for (const bk of bookings) {
+    const m = made.get(bk.launch27Id!);
+    if (!m) continue;
+    await prisma.booking.update({ where: { id: bk.id }, data: { createdAt: m.at, ...(bk.leadId && !m.isNew ? { leadId: null } : {}) } });
+    out.dates++;
+    if (bk.leadId && !m.isNew) {
+      out.unlinked++;
+      const others = await prisma.booking.count({ where: { leadId: bk.leadId, status: { not: "CANCELLED" } } });
+      if (others === 0) await prisma.lead.update({ where: { id: bk.leadId }, data: { status: "NEW", bookedAt: null } });
+    }
+  }
+  // 3. Leads marked Booked by the read: booked on = their booking's real time.
+  const leads = await prisma.lead.findMany({ where: { bookedAt: { gte: readAt } }, include: { bookings: { orderBy: { createdAt: "asc" }, take: 1 } } });
+  for (const l of leads) {
+    const first = l.bookings[0];
+    if (first && first.createdAt < readAt) {
+      await prisma.lead.update({ where: { id: l.id }, data: { bookedAt: first.createdAt } });
+      out.bookedDates++;
+    }
+  }
+  return out;
+}
+
 /** Booking ids already logged per event (from the webhook log, Zapier's and ours). */
 async function loggedIds(event: string, since: Date) {
   const rows = await prisma.webhookEvent.findMany({ where: { source: "launch27", event, createdAt: { gte: since } }, select: { body: true } });
@@ -151,6 +228,7 @@ export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
     loggedIds("booking_cancelled", logSince),
     loggedIds("booking_completed", logSince),
   ]);
+  const newCache = new Map<string, Date | null>();
   const counts = { checked: active.length + cancelled.length, created: 0, updated: 0, cancelled: 0, completed: 0 };
 
   for (const b of active) {
@@ -167,6 +245,7 @@ export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
       const key = raw.user_id ? seriesKey(raw.user_id, raw.created_at) : null;
       if (key && created.series.has(key)) continue;
       if (key) created.series.add(key);
+      raw.is_new_customer = (await isNewCustomer(token, raw.user_id, madeAt, newCache)) ? "true" : "false";
       await log("booking_created", raw, madeAt);
       await handle("booking_created", raw);
       created.add(id);

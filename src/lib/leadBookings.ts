@@ -1,5 +1,16 @@
 import { prisma } from "./db";
 
+/** Launch27 is_new_customer of a booking, from its logged booking_created record (null = unknown). */
+export async function launch27NewCustomer(launch27Id: string): Promise<boolean | null> {
+  const ev = await prisma.webhookEvent.findFirst({
+    where: { source: "launch27", event: "booking_created", OR: [{ body: { path: ["id"], equals: launch27Id } }, { body: { path: ["id"], equals: Number(launch27Id) } }] },
+    orderBy: { createdAt: "desc" },
+    select: { body: true },
+  });
+  const v = String((ev?.body as Record<string, unknown> | null)?.is_new_customer ?? "").toLowerCase();
+  return v === "true" ? true : v === "false" ? false : null;
+}
+
 const OPEN = ["NEW", "QUOTED", "FOLLOW_UP", "FOLLOW_UP_1", "FOLLOW_UP_2", "FOLLOW_UP_3", "LOST", "NURTURE"] as const;
 
 /**
@@ -25,6 +36,8 @@ export async function linkLaunch27Booking(leadId: string): Promise<boolean> {
     include: { customer: true },
   });
   if (!booking) return false;
+  // An existing Launch27 customer booking again is not this lead's new booking.
+  if (booking.launch27Id && (await launch27NewCustomer(booking.launch27Id)) === false) return false;
   await prisma.booking.update({ where: { id: booking.id }, data: { leadId: lead.id, agentId: booking.agentId ?? lead.agentId } });
   await prisma.lead.update({
     where: { id: lead.id },
