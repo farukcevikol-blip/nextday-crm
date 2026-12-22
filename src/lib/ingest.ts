@@ -4,6 +4,7 @@ import { normalizeName } from "./phone";
 import type { ParsedCall, ParsedRecording } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
 import { scrubPayload } from "./scrub";
+import { linkLaunch27Booking } from "./leadBookings";
 import { holdDirectCall, holdDirectRecording, reapplyMatchedDirectCalls } from "./directCalls";
 
 /** Find a lead by phone, then email; create it if missing. */
@@ -94,6 +95,14 @@ export async function ingestZoomCall(call: ParsedCall) {
   const assigns = call.answered || (call.direction === "outbound" && !lead?.agentId);
   if (lead && agent && assigns && (!lead.agentId || lead.status === "NEW")) {
     lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
+  }
+  // Booked in Launch27 during the call (before this lead existed)?
+  if (lead && lead.status !== "BOOKED" && lead.status !== "RECURRING") {
+    try {
+      if (await linkLaunch27Booking(lead.id)) lead = await prisma.lead.findUnique({ where: { id: lead.id } });
+    } catch {
+      // never lose the call because of this
+    }
   }
   const data = {
     callId: call.callId,
