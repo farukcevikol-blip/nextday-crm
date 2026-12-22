@@ -37,6 +37,24 @@ enum BookingStatus {
   COMPLETED
 }
 
+enum UserRole {
+  ADMIN // can add / remove users
+  STAFF
+}
+
+/** CRM login. The ADMIN_USER / ADMIN_PASSWORD login from Vercel always works too (owner, admin). */
+model User {
+  id             String    @id @default(cuid())
+  username       String    @unique // stored lowercase
+  name           String
+  passwordHash   String // scrypt: salt:hash (hex)
+  role           UserRole  @default(STAFF)
+  active         Boolean   @default(true)
+  sessionVersion Int       @default(0) // bump to sign the user out everywhere
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+}
+
 model Agent {
   id           String      @id @default(cuid())
   name         String
