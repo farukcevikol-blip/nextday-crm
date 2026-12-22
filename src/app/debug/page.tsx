@@ -7,6 +7,7 @@ import { backfillLaunch27Schedule } from "@/lib/launch27Schedule";
 import { easternMidnight } from "@/lib/dateRange";
 import { todayEastern } from "@/lib/calendar";
 import { normalizeLaunch27Body } from "@/lib/launch27";
+import { linkAllLaunch27Bookings } from "@/lib/leadBookings";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,12 @@ async function scheduleSinceDec14() {
   redirect(`/debug?done=${encodeURIComponent(`Launch27 bookings since Dec 14 re-read (prices, times, teams): ${r.created} added, ${r.updated} updated, ${r.skipped} skipped`)}`);
 }
 
+async function linkBookedLeads() {
+  "use server";
+  const r = await linkAllLaunch27Bookings();
+  redirect(`/debug?done=${encodeURIComponent(`Checked ${r.checked} leads: ${r.linked} were booked in Launch27 → now Booked`)}`);
+}
+
 async function scheduleToday() {
   "use server";
   const r = await backfillLaunch27Schedule(easternMidnight(todayEastern()));
@@ -99,6 +106,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={retryDirect}><button type="submit">Check waiting calls again</button></form>
         <form action={backfillDirect}><button type="submit">Find past direct-line calls (7 days)</button></form>
         <form action={scheduleToday}><button type="submit">Put today&apos;s Launch27 bookings on the scheduler</button></form>
+        <form action={linkBookedLeads}><button type="submit">Mark leads booked in Launch27 as Booked</button></form>
         <form action={scheduleSinceDec14}><button type="submit">Re-read Launch27 bookings since Dec 14 (prices, times)</button></form>
       </div>
       {matched.length > 0 && (
