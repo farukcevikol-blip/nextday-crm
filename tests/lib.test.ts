@@ -636,3 +636,32 @@ describe("Launch27 import rows", () => {
     expect(isPlaceholder({ ...row, name: "Jose Flores" })).toBe(false);
   });
 });
+
+import { apiBookingToRaw } from "../src/lib/launch27Api";
+import { scheduleFields as sf2, priceFields as pf2 } from "../src/lib/launch27Schedule";
+import { normalizeLaunch27Body as nb2, parseLaunch27Event as pe2 } from "../src/lib/launch27";
+describe("Launch27 API → CRM (no Zapier)", () => {
+  const b = {
+    id: 175230, service_date: "2026-12-19T17:00:00Z", arrival_window: 60, duration: 0, phone: "(571) 555-0101",
+    user: { id: 99, first_name: "Chelsey", last_name: "Warner", name: "Chelsey Warner", email: "c@x.com", is_new_customer: true },
+    address: { street: "1 Main St", city: "Arlington", state: "VA", zip: "22201" },
+    frequency: { name: "Weekly" }, services: [{ name: "Recurring Service", tags_info: [{ type: "service_category", name: "Recurring Services" }] }],
+    teams: [{ title: "Glenda" }], summary: { services: 120, extras: 0, discount: 0, adjustment: -10, tip: 0, total: 110 },
+    payment_method_info: { code: "stripe" }, created_by: { name: "Gem Cem" }, created_at: "2026-12-19T14:04:00Z",
+  };
+  it("builds the same record Zapier sent", () => {
+    const raw = apiBookingToRaw(b);
+    const f = sf2(raw);
+    expect(f.serviceDate?.toISOString()).toBe("2026-12-19T00:00:00.000Z");
+    expect(f.startMin).toBe(12 * 60);
+    expect(f.durationMin).toBe(60); // arrival window 12–1 PM
+    expect(pf2(raw).adjustment).toBe(-10);
+    expect(pf2(raw).amount).toBe(110);
+    expect(raw.assigned_teams).toBe("Glenda");
+    expect(raw.is_new_customer).toBe("true");
+    const p = pe2(nb2(raw, "booking_created"));
+    expect(p.ok && p.event.id).toBe("175230");
+    expect(p.ok && p.event.customer_name).toBe("Chelsey Warner");
+    expect(p.ok && p.event.created_by).toBe("Gem Cem");
+  });
+});

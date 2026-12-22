@@ -1,0 +1,209 @@
+import { prisma } from "./db";
+import { scrubPayload } from "./scrub";
+import { normalizeLaunch27Body, parseLaunch27Event } from "./launch27";
+import { ingestLaunch27Event } from "./ingest";
+import { applyLaunch27Status, scheduleFields, syncLaunch27Booking } from "./launch27Schedule";
+import { addDays, todayEastern } from "./calendar";
+
+/**
+ * Launch27 → CRM without Zapier: the CRM signs in to Launch27's own API (Automaid API,
+ * /v1/docs) as an office-staff user and reads the bookings every 15 minutes.
+ * Each change is turned into the same record the Zapier webhooks used to send, so the
+ * dashboard, scheduler and lead logic work exactly as before.
+ *
+ * Env: LAUNCH27_EMAIL, LAUNCH27_PASSWORD (a Launch27 staff login without 2FA),
+ * optional LAUNCH27_SUBDOMAIN (default nextdaycleaning), LAUNCH27_SYNC_SINCE (ISO time;
+ * bookings created before it are never counted as new; default: when Zapier stopped).
+ */
+type Obj = Record<string, any>;
+
+const SUBDOMAIN = () => process.env.LAUNCH27_SUBDOMAIN || "nextdaycleaning";
+const BASE = () => `https://${SUBDOMAIN()}.launch27.com/v1`;
+// Zapier's task limit stopped the webhooks on Dec 19, 2026 at 9:50 AM New York time.
+const SINCE = () => new Date(process.env.LAUNCH27_SYNC_SINCE || "2026-12-19T14:45:00Z");
+
+export const launch27ApiConfigured = () => !!(process.env.LAUNCH27_EMAIL && process.env.LAUNCH27_PASSWORD);
+
+async function login(): Promise<string> {
+  const r = await fetch(`${BASE()}/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ email: process.env.LAUNCH27_EMAIL, password: process.env.LAUNCH27_PASSWORD }),
+  });
+  const j = (await r.json().catch(() => ({}))) as Obj;
+  if (!r.ok || !j.bearer) throw new Error(`Launch27 sign-in failed (${r.status}): ${String(j.error ?? "").slice(0, 120)}`);
+  return j.bearer;
+}
+
+async function listBookings(token: string, params: Record<string, string>): Promise<Obj[]> {
+  const out: Obj[] = [];
+  for (let offset = 0; offset < 20000; offset += 100) {
+    const q = new URLSearchParams({ ...params, limit: "100", offset: String(offset), sort: "asc" });
+    const r = await fetch(`${BASE()}/staff/bookings?${q}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+    if (!r.ok) throw new Error(`Launch27 bookings ${r.status}`);
+    const page = (await r.json()) as Obj[] | Obj;
+    const list = Array.isArray(page) ? page : ((page.items ?? page.data ?? page.bookings ?? []) as Obj[]);
+    out.push(...list);
+    if (list.length < 100) break;
+  }
+  return out;
+}
+
+const NY = "America/New_York";
+function nyParts(iso: string) {
+  const d = new Date(iso);
+  const date = d.toLocaleDateString("en-CA", { timeZone: NY }); // YYYY-MM-DD
+  const [h, m] = d.toLocaleTimeString("en-GB", { timeZone: NY, hour12: false, hour: "2-digit", minute: "2-digit" }).split(":").map(Number);
+  return { date, min: (h % 24) * 60 + m };
+}
+const clock = (min: number) => {
+  const h = Math.floor(min / 60) % 24, m = min % 60;
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`;
+};
+const money = (v: unknown) => (v === null || v === undefined || v === "" ? undefined : String(v));
+
+/** One Launch27 API booking as the webhook record Zapier used to send (pure). */
+export function apiBookingToRaw(b: Obj): Obj {
+  const { date, min } = nyParts(b.service_date);
+  const win = Number(b.arrival_window) || 0;
+  const dur = Number(b.duration) || 0;
+  const svc = (b.services ?? [])[0] ?? {};
+  const category = (svc.tags_info ?? []).find((t: Obj) => t.type === "service_category")?.name;
+  const s = b.summary ?? {};
+  return {
+    id: String(b.id),
+    first_name: b.user?.first_name ?? undefined,
+    last_name: b.user?.last_name ?? undefined,
+    name: b.user?.name ?? undefined,
+    email: b.user?.email ?? undefined,
+    phone: b.phone ?? undefined,
+    service_date: date,
+    service_time: win > 0 ? `${clock(min)} - ${clock(min + win)}` : clock(min),
+    time_estimate: dur > 0 ? `${Math.floor(dur / 60)} hours ${dur % 60} minutes` : undefined,
+    assigned_teams: (b.teams ?? []).map((t: Obj) => t.title).filter(Boolean).join(", ") || undefined,
+    address: b.address?.street ?? undefined,
+    city: b.address?.city ?? undefined,
+    state: b.address?.state ?? undefined,
+    zip: b.address?.zip ?? undefined,
+    frequency: b.frequency?.name ?? undefined,
+    service: svc.name ?? undefined,
+    service_type: category ?? undefined,
+    service_price: money(s.services),
+    extras_price: money(s.extras),
+    discount_amount: money(s.discount),
+    adjustment: money(s.adjustment),
+    tip: money(s.tip),
+    final_price: money(s.total),
+    payment_method: b.payment_method_info?.code ?? undefined,
+    created_by: b.created_by?.name ?? undefined,
+    is_new_customer: b.user?.is_new_customer === true ? "true" : "false",
+    created_at: b.created_at ?? undefined,
+    user_id: b.user?.id != null ? String(b.user.id) : undefined,
+    via: "launch27_api",
+  };
+}
+
+/** Booking ids already logged per event (from the webhook log, Zapier's and ours). */
+async function loggedIds(event: string, since: Date) {
+  const rows = await prisma.webhookEvent.findMany({ where: { source: "launch27", event, createdAt: { gte: since } }, select: { body: true } });
+  const ids = new Set<string>(), series = new Set<string>();
+  for (const r of rows) {
+    const b = (r.body ?? {}) as Obj;
+    if (b.id) ids.add(String(b.id));
+    if (b.user_id && b.created_at) series.add(seriesKey(b.user_id, b.created_at));
+  }
+  return Object.assign(ids, { series });
+}
+
+/** A recurring booking's visits share the customer and the moment they were made. */
+const seriesKey = (userId: unknown, createdAt: unknown) => `${userId}|${String(createdAt).slice(0, 19)}`;
+
+async function log(event: string, raw: Obj, at?: Date) {
+  await prisma.webhookEvent.create({ data: { source: "launch27", event, body: scrubPayload(raw) as object, ...(at ? { createdAt: at } : {}) } });
+}
+
+async function handle(event: "booking_created" | "booking_cancelled" | "booking_completed", raw: Obj) {
+  const p = parseLaunch27Event(normalizeLaunch27Body(raw, event));
+  if (!p.ok) return;
+  await ingestLaunch27Event(p.event);
+  if (event === "booking_created") await syncLaunch27Booking(raw);
+  else await applyLaunch27Status(event, p.event.id);
+}
+
+/**
+ * Read Launch27 and apply what changed: new bookings, team / date / time changes,
+ * cancellations and completions. Safe to run again: everything is matched by Launch27 id.
+ */
+export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
+  const started = Date.now();
+  const late = () => opts.deadlineMs != null && Date.now() - started > opts.deadlineMs;
+  const token = await login();
+  const today = todayEastern();
+  const window = { from: addDays(today, -3), to: addDays(today, 120) };
+  const [active, cancelled] = await Promise.all([
+    listBookings(token, { ...window, options: "exclude_forecasted" }),
+    listBookings(token, { ...window, filter: "cancelled" }),
+  ]);
+  const since = SINCE();
+  const logSince = new Date(Date.now() - 150 * 864e5);
+  const [created, cancels, completes] = await Promise.all([
+    loggedIds("booking_created", logSince),
+    loggedIds("booking_cancelled", logSince),
+    loggedIds("booking_completed", logSince),
+  ]);
+  const counts = { checked: active.length + cancelled.length, created: 0, updated: 0, cancelled: 0, completed: 0 };
+
+  for (const b of active) {
+    if (late()) break;
+    const raw = apiBookingToRaw(b);
+    const id = raw.id as string;
+    const madeAt = b.created_at ? new Date(b.created_at) : null;
+    // "System" = Launch27 making the next visits of a recurring booking itself.
+    if (/^system$/i.test(String(raw.created_by ?? ""))) continue;
+    if (!created.has(id)) {
+      // Only bookings made after the sync start count as new (older ones were sent by Zapier or are history).
+      if (!madeAt || madeAt < since) continue;
+      // A new recurring booking arrives as several visits made at once: only the first one is the booking.
+      const key = raw.user_id ? seriesKey(raw.user_id, raw.created_at) : null;
+      if (key && created.series.has(key)) continue;
+      if (key) created.series.add(key);
+      await log("booking_created", raw, madeAt);
+      await handle("booking_created", raw);
+      created.add(id);
+      counts.created++;
+    } else {
+      // Team, date or time changed in Launch27?
+      const crm = await prisma.booking.findUnique({ where: { launch27Id: id }, include: { team: { select: { name: true } } } });
+      if (crm && crm.status !== "CANCELLED") {
+        const f = scheduleFields(raw);
+        const team = String(raw.assigned_teams ?? "").split(",")[0]?.trim() || null;
+        const changed =
+          (f.serviceDate && crm.serviceDate?.getTime() !== f.serviceDate.getTime()) ||
+          (f.startMin != null && crm.startMin !== f.startMin) ||
+          (f.durationMin != null && crm.durationMin !== f.durationMin) ||
+          (team && crm.team?.name.toLowerCase() !== team.toLowerCase());
+        if (changed) {
+          await syncLaunch27Booking(raw, { updateOnly: true });
+          counts.updated++;
+        }
+      }
+    }
+    if (b.completed === true && !completes.has(id) && created.has(id)) {
+      await log("booking_completed", raw);
+      await handle("booking_completed", raw);
+      completes.add(id);
+      counts.completed++;
+    }
+  }
+  for (const b of cancelled) {
+    if (late()) break;
+    const raw = apiBookingToRaw(b);
+    const id = raw.id as string;
+    if (!created.has(id) || cancels.has(id)) continue;
+    await log("booking_cancelled", raw);
+    await handle("booking_cancelled", raw);
+    cancels.add(id);
+    counts.cancelled++;
+  }
+  return counts;
+}
