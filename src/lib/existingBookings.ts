@@ -72,6 +72,8 @@ export async function launch27OnlyBookings(since: Date, until: Date, opts: { inc
     // "System" = Launch27 creating the next visit of a recurring booking, not an agent's booking.
     else if (/^system$/i.test(e.created_by ?? "")) continue;
     else if (e.customer_phone && COMPANY_NUMBERS.has(e.customer_phone)) continue;
+    // Another visit of a plan the customer already has, or a date change (set by the direct read).
+    else if ((w.body as Record<string, unknown> | null)?.repeat_visit === "true") continue;
     else if (w.createdAt >= since && w.createdAt < until && !created.has(e.id)) {
       created.set(e.id, {
         id: e.id, at: w.createdAt, customer: e.customer_name ?? null, phone: e.customer_phone, amount: e.amount ?? null,

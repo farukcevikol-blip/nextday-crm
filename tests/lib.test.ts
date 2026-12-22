@@ -637,7 +637,7 @@ describe("Launch27 import rows", () => {
   });
 });
 
-import { apiBookingToRaw, newCustomerByDates } from "../src/lib/launch27Api";
+import { apiBookingToRaw, isRepeatVisit, newCustomerByDates } from "../src/lib/launch27Api";
 import { scheduleFields as sf2, priceFields as pf2, madeAt } from "../src/lib/launch27Schedule";
 import { normalizeLaunch27Body as nb2, parseLaunch27Event as pe2 } from "../src/lib/launch27";
 describe("Launch27 API → CRM (no Zapier)", () => {
@@ -673,6 +673,16 @@ describe("Launch27 API → CRM (no Zapier)", () => {
     expect(newCustomerByDates(null, made)).toBe(false);
     const p = pe2(nb2({ id: "1", is_new_customer: "false" }, "booking_created"));
     expect(p.ok && p.event.new_customer).toBe(false);
+  });
+  it("repeat visits and date changes are not new bookings", () => {
+    const tina = (id: number, day: string, made: string, freq = "Weekly") => ({ id, user: { id: 7 }, frequency: { name: freq }, service_date: day, created_at: made });
+    const next = tina(3, "2026-12-29T15:00:00Z", "2026-12-22T13:04:00Z");
+    const active = [tina(2, "2026-12-22T15:00:00Z", "2026-12-16T05:26:00Z"), next];
+    expect(isRepeatVisit(next, active, [])).toBe(true); // next weekly visit made by hand
+    const extra = tina(4, "2026-12-30T15:00:00Z", "2026-12-22T13:04:00Z", "One Time");
+    expect(isRepeatVisit(extra, [...active, extra], [])).toBe(false); // an extra one-time cleaning counts
+    const moved = tina(5, "2026-12-31T15:00:00Z", "2026-12-22T13:04:00Z", "One Time");
+    expect(isRepeatVisit(moved, [moved], [tina(1, "2026-12-27T15:00:00Z", "2026-12-01T10:00:00Z", "One Time")])).toBe(true); // date change
   });
   it("booked on = Launch27 created time", () => {
     expect(madeAt({ created_at: "2026-12-19T18:34:36.528Z" })?.toISOString()).toBe("2026-12-19T18:34:36.528Z");
