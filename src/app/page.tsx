@@ -23,7 +23,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     // Missed queue rings are not counted as an agent's calls; outbound attempts are.
     prisma.call.findMany({ where: { startedAt: when, OR: [{ answered: true }, { direction: "outbound" }] } }),
-    prisma.lead.findMany({ where: { createdAt: when } }),
+    // Spam is not a lead: left out of lead counts and conversion.
+    prisma.lead.findMany({ where: { createdAt: when, status: { not: "SPAM" } } }),
     // Only new-customer bookings (with a lead); bookings for existing customers do not count.
     prisma.booking.findMany({ where: { createdAt: when, leadId: { not: null } } }),
     // Texts sent to customers (test mode counts too until Twilio is live).
