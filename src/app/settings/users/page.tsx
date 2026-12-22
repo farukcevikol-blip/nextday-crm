@@ -12,6 +12,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const me = await currentUser();
   const users = await prisma.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }] });
+  const fails = await prisma.webhookEvent.findMany({ where: { source: "login", createdAt: { gte: new Date(Date.now() - 7 * 864e5) } }, orderBy: { createdAt: "desc" }, take: 15 });
+  const REASON: Record<string, string> = { unknown_user: "No such username", wrong_password: "Wrong password", login_off: "Login is turned off" };
   return (
     <>
       <h1>Users</h1>
@@ -26,7 +28,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         <h2 style={{ marginTop: 0, fontSize: 17 }}>Add a person</h2>
         <form action={createUser} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
           <label>Name<input name="name" required placeholder="Jane Smith" /></label>
-          <label>Username<input name="username" required placeholder="jane" autoComplete="off" /></label>
+          <label>Username<input name="username" required placeholder="jane" autoComplete="off" data-1p-ignore data-lpignore="true" /></label>
           <label>Password<input name="password" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" placeholder={`at least ${MIN_PASSWORD} characters`} /></label>
           <label>Access
             <select name="role" defaultValue="STAFF"><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select>
@@ -53,7 +55,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                   <button type="submit" className="link-btn" style={{ marginLeft: 6 }}>Save</button>
                 </form>
               </td>
-              <td style={{ whiteSpace: "nowrap" }}>{fmt(u.lastLoginAt)}</td>
+              <td style={{ whiteSpace: "nowrap" }}>
+                {fmt(u.lastLoginAt)}
+                {u.lastFailedAt && (!u.lastLoginAt || u.lastFailedAt > u.lastLoginAt) && <div className="muted-s" style={{ color: "#b42318" }}>Wrong password {fmt(u.lastFailedAt)}</div>}
+              </td>
               <td>
                 <form action={resetUserPassword} style={{ display: "flex", gap: 6 }}>
                   <input type="hidden" name="id" value={u.id} />
@@ -72,6 +77,23 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           ))}
         </tbody>
       </table>
+      {fails.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 17, marginTop: 28 }}>Failed sign-ins (last 7 days)</h2>
+          <table>
+            <thead><tr><th>When</th><th>Typed username</th><th>Why</th></tr></thead>
+            <tbody>
+              {fails.map((f) => (
+                <tr key={f.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>{fmt(f.createdAt)}</td>
+                  <td>{String((f.body as Record<string, unknown>)?.username ?? "")}</td>
+                  <td>{REASON[f.event ?? ""] ?? f.event}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </>
   );
 }
