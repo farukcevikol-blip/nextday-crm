@@ -78,6 +78,18 @@ async function repairBackfill() {
   redirect(`/debug?done=${encodeURIComponent(msg)}`);
 }
 
+async function recheckRepeats() {
+  "use server";
+  let msg: string;
+  try {
+    const r = await repairLaunch27Backfill({ flagsOnly: true });
+    msg = `Re-checked Launch27 bookings: ${r.flags} changed (new customer / repeat visit / date change)`;
+  } catch (err) {
+    msg = `Re-check failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  redirect(`/debug?done=${encodeURIComponent(msg)}`);
+}
+
 async function readLaunch27Now() {
   "use server";
   let msg: string;
@@ -136,6 +148,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={backfillDirect}><button type="submit">Find past direct-line calls (7 days)</button></form>
         <form action={scheduleToday}><button type="submit">Put today&apos;s Launch27 bookings on the scheduler</button></form>
         <form action={readLaunch27Now}><button type="submit">Read Launch27 now (no Zapier)</button></form>
+        <form action={recheckRepeats}><button type="submit">Re-check Launch27 bookings (repeat visits, date changes)</button></form>
         <form action={repairBackfill}><button type="submit">Fix Dec 22 Launch27 read (booked dates, new vs existing)</button></form>
         <form action={linkBookedLeads}><button type="submit">Mark leads booked in Launch27 as Booked</button></form>
         <form action={scheduleSinceDec14}><button type="submit">Re-read Launch27 bookings since Dec 14 (prices, times)</button></form>
