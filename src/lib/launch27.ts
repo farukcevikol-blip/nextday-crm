@@ -21,6 +21,8 @@ export const Launch27EventSchema = z.object({
   service_date: z.coerce.string().optional().nullable(),
   created_by: z.coerce.string().optional().nullable(), // agent name as Launch27 shows it
   source: z.coerce.string().optional().nullable(),
+  // Launch27 is_new_customer: true = the customer's first booking. null = not sent.
+  new_customer: z.boolean().optional().nullable(),
 });
 
 export type Launch27Event = z.infer<typeof Launch27EventSchema>;
@@ -55,6 +57,10 @@ export function normalizeLaunch27Body(body: unknown, eventFromUrl: string | null
     service_date: pick("service_date", "date"),
     created_by: pick("created_by"),
     source: pick("source", "referral_source", "how_did_you_hear_about_us"),
+    new_customer: (() => {
+      const v = String(pick("is_new_customer") ?? "").trim().toLowerCase();
+      return v === "true" ? true : v === "false" ? false : null;
+    })(),
   };
 }
 

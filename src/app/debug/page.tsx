@@ -8,7 +8,7 @@ import { easternMidnight } from "@/lib/dateRange";
 import { todayEastern } from "@/lib/calendar";
 import { normalizeLaunch27Body } from "@/lib/launch27";
 import { linkAllLaunch27Bookings } from "@/lib/leadBookings";
-import { launch27ApiConfigured, syncLaunch27FromApi } from "@/lib/launch27Api";
+import { launch27ApiConfigured, repairLaunch27Backfill, syncLaunch27FromApi } from "@/lib/launch27Api";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +64,18 @@ async function scheduleSinceDec14() {
   "use server";
   const r = await backfillLaunch27Schedule(new Date("2026-12-14T05:00:00Z"));
   redirect(`/debug?done=${encodeURIComponent(`Launch27 bookings since Dec 14 re-read (prices, times, teams): ${r.created} added, ${r.updated} updated, ${r.skipped} skipped`)}`);
+}
+
+async function repairBackfill() {
+  "use server";
+  let msg: string;
+  try {
+    const r = await repairLaunch27Backfill();
+    msg = `Fixed: ${r.flags} new/existing flags, ${r.dates} booked-on dates, ${r.unlinked} existing customers taken off leads, ${r.bookedDates} lead booked dates`;
+  } catch (err) {
+    msg = `Repair failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  redirect(`/debug?done=${encodeURIComponent(msg)}`);
 }
 
 async function readLaunch27Now() {
@@ -124,6 +136,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={backfillDirect}><button type="submit">Find past direct-line calls (7 days)</button></form>
         <form action={scheduleToday}><button type="submit">Put today&apos;s Launch27 bookings on the scheduler</button></form>
         <form action={readLaunch27Now}><button type="submit">Read Launch27 now (no Zapier)</button></form>
+        <form action={repairBackfill}><button type="submit">Fix Dec 22 Launch27 read (booked dates, new vs existing)</button></form>
         <form action={linkBookedLeads}><button type="submit">Mark leads booked in Launch27 as Booked</button></form>
         <form action={scheduleSinceDec14}><button type="submit">Re-read Launch27 bookings since Dec 14 (prices, times)</button></form>
       </div>

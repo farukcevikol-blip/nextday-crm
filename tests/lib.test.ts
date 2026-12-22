@@ -637,8 +637,8 @@ describe("Launch27 import rows", () => {
   });
 });
 
-import { apiBookingToRaw } from "../src/lib/launch27Api";
-import { scheduleFields as sf2, priceFields as pf2 } from "../src/lib/launch27Schedule";
+import { apiBookingToRaw, newCustomerByDates } from "../src/lib/launch27Api";
+import { scheduleFields as sf2, priceFields as pf2, madeAt } from "../src/lib/launch27Schedule";
 import { normalizeLaunch27Body as nb2, parseLaunch27Event as pe2 } from "../src/lib/launch27";
 describe("Launch27 API → CRM (no Zapier)", () => {
   const b = {
@@ -663,5 +663,20 @@ describe("Launch27 API → CRM (no Zapier)", () => {
     expect(p.ok && p.event.id).toBe("175230");
     expect(p.ok && p.event.customer_name).toBe("Chelsey Warner");
     expect(p.ok && p.event.created_by).toBe("Gem Cem");
+    expect(p.ok && p.event.new_customer).toBe(true);
+  });
+  it("new customer = Launch27 account made with the booking, not a years-old account", () => {
+    const made = new Date("2026-12-21T16:51:24Z");
+    expect(newCustomerByDates(new Date("2026-12-21T16:51:24Z"), made)).toBe(true);
+    expect(newCustomerByDates(new Date("2026-12-15T10:00:00Z"), made)).toBe(true); // quote a week earlier
+    expect(newCustomerByDates(new Date("2024-03-01T10:00:00Z"), made)).toBe(false); // recurring customer
+    expect(newCustomerByDates(null, made)).toBe(false);
+    const p = pe2(nb2({ id: "1", is_new_customer: "false" }, "booking_created"));
+    expect(p.ok && p.event.new_customer).toBe(false);
+  });
+  it("booked on = Launch27 created time", () => {
+    expect(madeAt({ created_at: "2026-12-19T18:34:36.528Z" })?.toISOString()).toBe("2026-12-19T18:34:36.528Z");
+    expect(madeAt({ created_at: "nope" })).toBeNull();
+    expect(madeAt({})).toBeNull();
   });
 });

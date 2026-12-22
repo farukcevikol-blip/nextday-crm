@@ -140,6 +140,15 @@ export async function teamFor(assigned: string) {
  * Launch27's own automatic recurring copies ("System") are skipped: the scheduler already
  * shows the next visits of a recurring booking.
  */
+/** Launch27 created_at, if it is a real time not in the future. */
+export function madeAt(raw: Raw): Date | null {
+  const v = raw.created_at;
+  if (typeof v !== "string" || !v) return null;
+  const d = new Date(v);
+  const t = d.getTime();
+  return Number.isNaN(t) || t > Date.now() + 6e4 || t < Date.now() - 120 * 864e5 ? null : d;
+}
+
 export async function syncLaunch27Booking(rawBody: unknown, opts: { updateOnly?: boolean } = {}): Promise<"skipped" | "updated" | "created"> {
   const raw = (rawBody ?? {}) as Raw;
   const parsed = parseLaunch27Event(normalizeLaunch27Body(raw, "booking_created"));
@@ -175,6 +184,8 @@ export async function syncLaunch27Booking(rawBody: unknown, opts: { updateOnly?:
       customerId: customer.id,
       agentId: agent?.id ?? null,
       createdBy: L27_SYNC,
+      // Booked on = when it was made in Launch27, not when the CRM read it.
+      ...(madeAt(raw) ? { createdAt: madeAt(raw)! } : {}),
     },
   });
   return "created";

@@ -233,6 +233,11 @@ export async function ingestLaunch27Event(e: Launch27Event) {
           where: { id: crmBooking.id },
           data: { launch27Id: e.id, amount: e.amount ?? crmBooking.amount },
         });
+      } else if (e.new_customer === false) {
+        // An existing Launch27 customer booking again (e.g. a recurring customer who also
+        // called the new-customer line): not a new booking for the lead. The scheduler still
+        // gets it from syncLaunch27Booking.
+        return;
       } else await prisma.booking.upsert({
         where: { launch27Id: e.id },
         update: {},
