@@ -9,7 +9,7 @@ import { OWNER_ID, SESSION_COOKIE, readSession, safeEqual } from "@/lib/session"
 // Static files (CSS, scripts, logo) are public so the login page looks right before sign-in.
 export const config = { runtime: "nodejs", matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.webp).*)"] };
 
-const ADMIN_ONLY = ["/settings/users", "/debug"];
+const ADMIN_ONLY = ["/settings/users", "/settings/email-leads", "/debug"];
 
 type Who = { id: string; name: string; role: "ADMIN" | "STAFF" };
 
