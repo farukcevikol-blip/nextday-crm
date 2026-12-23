@@ -232,6 +232,7 @@ model Quote {
   agentId     String?
   agent       Agent?            @relation(fields: [agentId], references: [id])
   service     String
+  package     String? // Launch27 package, e.g. "Up to 1500 sqft (up to 3 hours with 2 cleaners)"
   frequency   String
   bedrooms    Int?
   bathrooms   Int?

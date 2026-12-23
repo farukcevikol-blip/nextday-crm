@@ -27,7 +27,9 @@ export default async function CustomerQuote({
   const home = [q.bedrooms != null && `${q.bedrooms} bedroom`, q.bathrooms != null && `${q.bathrooms} bathroom`]
     .filter(Boolean)
     .join(", ");
-  const rows: [string, string][] = [["Service", q.service], ["Frequency", q.frequency]];
+  const rows: [string, string][] = [["Service", q.service]];
+  if (q.package) rows.push(["Package", q.package]);
+  rows.push(["Frequency", q.frequency]);
   if (home) rows.push(["Home", home]);
   if (date) rows.push(["Preferred date", date]);
   const tel = COMPANY.phone.replace(/[^\d+]/g, "");

@@ -63,6 +63,7 @@ export async function createQuote(form: FormData) {
   const price = Number(String(form.get("price") ?? "").replace(/[^0-9.]/g, ""));
   const service = str(form, "service") ?? "Standard Cleaning";
   const frequency = str(form, "frequency") ?? "One-time";
+  const pkg = str(form, "package");
   const agentId = str(form, "agentId");
   const wantEmail = form.get("sendEmail") === "on";
   const wantSms = form.get("sendSms") === "on";
@@ -111,6 +112,7 @@ export async function createQuote(form: FormData) {
       leadId: lead.id,
       agentId,
       service,
+      package: pkg,
       frequency,
       bedrooms: int(form, "bedrooms"),
       bathrooms: int(form, "bathrooms"),
