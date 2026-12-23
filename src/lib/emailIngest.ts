@@ -34,6 +34,21 @@ export async function linkRecentBooking(leadId: string): Promise<boolean> {
 }
 
 /**
+ * An email that was stored late (e.g. resent after the Zapier stop) gets its real arrival time,
+ * and so does the lead it created, so it counts on the day the customer wrote.
+ */
+async function backdate(seen: { id: string; leadId: string | null; createdAt: Date }, at: Date | null) {
+  if (!at || seen.createdAt.getTime() - at.getTime() < 10 * 60e3) return;
+  await prisma.message.update({ where: { id: seen.id }, data: { createdAt: at } });
+  if (!seen.leadId) return;
+  const lead = await prisma.lead.findUnique({ where: { id: seen.leadId }, select: { createdAt: true } });
+  // Only a lead this email created (made within a minute of storing it) moves back in time.
+  if (lead && lead.createdAt > at && Math.abs(lead.createdAt.getTime() - seen.createdAt.getTime()) < 60e3) {
+    await prisma.lead.update({ where: { id: seen.leadId }, data: { createdAt: at } });
+  }
+}
+
+/**
  * A lead email from info@: find or create the lead (by phone, then email) and keep the whole email
  * on the lead's Emails page. Emails with no phone and no customer email are not leads (newsletters,
  * receipts...) and are only logged.
@@ -42,6 +57,7 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
   if (email.messageId) {
     const seen = await prisma.message.findFirst({ where: { channel: "email", direction: "in", providerId: email.messageId } });
     if (seen) {
+      await backdate(seen, email.receivedAt ?? null);
       const booked = seen.leadId ? await linkRecentBooking(seen.leadId) : false;
       return { ok: true, status: "duplicate", reason: "already received", booked };
     }
@@ -71,7 +87,7 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
     leadId = existing.id;
   } else {
     const lead = await prisma.lead.create({
-      data: { name: p.name, phone: p.phone, email: p.email, source: p.source, serviceType: p.service },
+      data: { name: p.name, phone: p.phone, email: p.email, source: p.source, serviceType: p.service, ...(email.receivedAt ? { createdAt: email.receivedAt } : {}) },
     });
     leadId = lead.id;
   }
@@ -105,6 +121,7 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
       body: scrubText(`${header}\n\n${email.text}`).slice(0, 20000),
       status: "received",
       providerId: email.messageId,
+      ...(email.receivedAt ? { createdAt: email.receivedAt } : {}),
     },
   });
   const booked = await linkRecentBooking(leadId);
