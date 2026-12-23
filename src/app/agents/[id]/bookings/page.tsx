@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { dateToDay, label, minutesLabel } from "@/lib/calendar";
@@ -14,7 +15,8 @@ const RANGES: [number, string][] = [[1, "Today"], [7, "Last 7 days"], [30, "Last
 export default async function AgentBookings({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
   const { id } = await params;
   const range = parseRange(await searchParams);
-  const { since, until, days, qs } = range;
+  const { until, days, qs } = range;
+  const since = laterOf(range.since, await leadsSince()); // same as the dashboard
   const agent = id === "all" ? null : await prisma.agent.findUnique({ where: { id } });
   if (id !== "all" && !agent) notFound();
   const rows = await prisma.booking.findMany({

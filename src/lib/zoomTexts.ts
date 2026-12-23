@@ -1,3 +1,4 @@
+import { reviveLead } from "./leadReset";
 /**
  * Texts agents send and receive in Zoom Phone, copied into the CRM conversation of the matching
  * Next Day lead (or existing customer), so the CRM "Texts" page shows the whole conversation.
@@ -103,6 +104,7 @@ export async function saveZoomText(t: ZoomText): Promise<boolean> {
     if (t.direction === "in") {
       const who = lead ?? customer!;
       const stop = STOP.test(t.body);
+      if (lead && !stop) await reviveLead(lead.id, t.at);
       if (stop || (START.test(t.body) && who.smsOptOut)) {
         if (lead) await prisma.lead.update({ where: { id: lead.id }, data: { smsOptOut: stop } });
         else await prisma.customer.update({ where: { id: customer!.id }, data: { smsOptOut: stop } });

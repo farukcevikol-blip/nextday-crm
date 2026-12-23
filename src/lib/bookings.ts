@@ -1,4 +1,5 @@
 "use server";
+import { reviveLead } from "./leadReset";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
@@ -60,6 +61,7 @@ export async function createBooking(form: FormData) {
       null;
     agentId = agentId ?? quote?.agentId ?? lead?.agentId ?? null;
     if (!lead) lead = await prisma.lead.create({ data: { name, phone, email, agentId } });
+    else await reviveLead(lead.id);
     const phoneFree = phone && !(await prisma.lead.findFirst({ where: { phone, NOT: { id: lead.id } } }));
     const emailFree = email && !(await prisma.lead.findFirst({ where: { email, NOT: { id: lead.id } } }));
     lead = await prisma.lead.update({

@@ -1,3 +1,4 @@
+import { reviveLead } from "./leadReset";
 import { checkLeadSoon } from "./existingLeads";
 import { prisma } from "./db";
 import { scrubText } from "./scrub";
@@ -29,6 +30,7 @@ export async function linkRecentBooking(leadId: string): Promise<boolean> {
     orderBy: { createdAt: "desc" },
   });
   if (!booking) return false;
+  await reviveLead(lead.id, booking.createdAt);
   await prisma.booking.update({ where: { id: booking.id }, data: { leadId: lead.id, agentId: booking.agentId ?? lead.agentId } });
   if (booking.customerId) await prisma.customer.updateMany({ where: { id: booking.customerId, leadId: null }, data: { leadId: lead.id } });
   await prisma.lead.update({ where: { id: lead.id }, data: { status: "BOOKED", bookedAt: lead.bookedAt ?? booking.createdAt } });
@@ -127,6 +129,8 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
       ...(email.receivedAt ? { createdAt: email.receivedAt } : {}),
     },
   });
+  // Wrote to us again: a lead hidden by "start Leads fresh" comes back.
+  if (existing) await reviveLead(leadId, email.receivedAt ?? new Date());
   const booked = await linkRecentBooking(leadId);
   try {
     await linkEarlierCalls(leadId); // agents may have called this customer before the email reached us

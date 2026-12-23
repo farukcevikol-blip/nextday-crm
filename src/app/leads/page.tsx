@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
@@ -29,12 +30,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     if (range) for (const [k, v] of new URLSearchParams(range.qs)) p.set(k, v);
     return p.size ? `/leads?${p}` : "/leads";
   };
+  const reset = await leadsSince(); // "start Leads fresh": older leads are hidden
   const leads = await prisma.lead.findMany({
     where: {
       // Spam leads are hidden unless the Spam filter is picked.
       ...(status ? { status } : { status: { notIn: NOT_LEAD_STATUSES } }),
       ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
-      ...(range ? { createdAt: { gte: range.since, lt: range.until } } : {}),
+      ...(range ? { createdAt: { gte: laterOf(range.since, reset), lt: range.until } } : reset ? { createdAt: { gte: reset } } : {}),
     },
     include: {
       agent: true,
@@ -61,6 +63,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1>Leads</h1>
+      {reset && (
+        <p className="muted-s">
+          Leads since {reset.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Older leads are hidden, not deleted; one who gets in touch again comes back here.
+        </p>
+      )}
       {range && (
         <p className="muted-s">
           New leads {range.days === 1 ? "today" : range.days ? `in the last ${range.days} days` : `from ${label(range.from!, { month: "short", day: "numeric" })} to ${label(range.to!, { month: "short", day: "numeric" })}`}: <strong>{leads.length}</strong> · <a href={`/?${range.qs}`}>← Dashboard</a> · <a href="/leads">Show all leads</a>

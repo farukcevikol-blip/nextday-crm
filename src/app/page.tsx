@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import { prisma } from "@/lib/db";
 import { computeAgentKpis, conversionBySource } from "@/lib/kpi";
@@ -19,15 +20,19 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const range = parseRange({ ...sp, days: sp.days ?? "1" });
   const { since, until, days, qs } = range;
   const when = { gte: since, lt: until };
+  // "Start Leads fresh": lead, new-booking and conversion numbers start there; calls and texts do not.
+  const reset = await leadsSince();
+  const leadStart = laterOf(since, reset);
+  const leadWhen = { gte: leadStart, lt: until };
 
   const [agents, calls, leads, bookings, texts, allCalls] = await Promise.all([
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     // Missed queue rings are not counted as an agent's calls; outbound attempts are.
     prisma.call.findMany({ where: { startedAt: when, OR: [{ answered: true }, { direction: "outbound" }] } }),
     // Spam is not a lead: left out of lead counts and conversion.
-    prisma.lead.findMany({ where: { createdAt: when, status: { notIn: NOT_LEAD_STATUSES } } }),
+    prisma.lead.findMany({ where: { createdAt: leadWhen, status: { notIn: NOT_LEAD_STATUSES } } }),
     // Only new-customer bookings (with a lead); bookings for existing customers do not count.
-    prisma.booking.findMany({ where: { createdAt: when, leadId: { not: null } } }),
+    prisma.booking.findMany({ where: { createdAt: leadWhen, leadId: { not: null } } }),
     // Texts sent to customers (test mode counts too until Twilio is live).
     prisma.message.findMany({
       where: { channel: "sms", direction: "out", via: null, status: { in: ["sent", "test"] }, createdAt: when, leadId: { not: null } },
@@ -51,12 +56,12 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   // Leads an agent marked Booked / Recurring on the Leads page with no booking record behind them
   // count as a booking too (on the day they were marked), at the quoted price.
   const marked = await prisma.lead.findMany({
-    where: { status: { in: ["BOOKED", "RECURRING"] }, bookedAt: when, bookings: { none: {} } },
+    where: { status: { in: ["BOOKED", "RECURRING"] }, bookedAt: leadWhen, bookings: { none: {} } },
     select: { id: true, agentId: true, quotedPrice: true },
   });
   // Launch27 bookings with no lead in the CRM: Launch27 says whether the customer is new.
   const l27Only = (await launch27OnlyBookings(since, until)).filter((x) => !x.cancelled);
-  const l27New = l27Only.filter((x) => x.isNew);
+  const l27New = l27Only.filter((x) => x.isNew && x.at >= leadStart);
   const b = [
     ...l27New.map((x) => ({ agentId: x.agentId, leadId: null, amount: x.amount, status: "ACTIVE" as const })),
     ...bookings.map((x) => ({ ...x, amount: x.amount === null ? null : Number(x.amount) })),
@@ -64,7 +69,11 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   ];
   // A new Launch27 customer with no CRM lead is still a prospect the agent converted.
   const prospects = [...leads, ...l27New.map((x) => ({ id: `l27:${x.id}`, agentId: x.agentId, source: "OTHER" }))];
-  const kpis = computeAgentKpis(agents.map((a) => a.id), calls, prospects, b)
+  // Calls with leads hidden by the reset still count as calls, not as leads handled.
+  const callLeadIds = [...new Set(calls.map((c) => c.leadId).filter((x): x is string => !!x))];
+  const hidden = new Set(reset ? (await prisma.lead.findMany({ where: { id: { in: callLeadIds }, createdAt: { lt: reset } }, select: { id: true } })).map((l) => l.id) : []);
+  const kpiCalls = calls.map((c) => (c.leadId && hidden.has(c.leadId) ? { ...c, leadId: null } : c));
+  const kpis = computeAgentKpis(agents.map((a) => a.id), kpiCalls, prospects, b)
     .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
   const name = new Map(agents.map((a) => [a.id, a.name]));
   // Incoming = answered calls on the NextDay New line; outgoing = calls agents made to leads.

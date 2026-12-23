@@ -234,7 +234,8 @@ async function log(event: string, raw: Obj, at?: Date) {
 async function handle(event: "booking_created" | "booking_cancelled" | "booking_completed", raw: Obj) {
   const p = parseLaunch27Event(normalizeLaunch27Body(raw, event));
   if (!p.ok) return;
-  await ingestLaunch27Event(p.event);
+  const made = raw.created_at ? new Date(raw.created_at) : null;
+  await ingestLaunch27Event(p.event, made && !Number.isNaN(made.getTime()) ? made : undefined);
   if (event === "booking_created") await syncLaunch27Booking(raw);
   else await applyLaunch27Status(event, p.event.id);
 }

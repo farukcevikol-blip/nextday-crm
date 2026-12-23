@@ -1,4 +1,5 @@
 "use server";
+import { reviveLead } from "./leadReset";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
@@ -19,6 +20,7 @@ export async function sendPortalRequest(form: FormData) {
   await prisma.portalRequest.create({
     data: { leadId: q.leadId, kind: "request", service, preferred: str(form, "preferred"), details },
   });
+  await reviveLead(q.leadId);
   redirect(`/q/${token}/requests?sent=1`);
 }
 
@@ -36,6 +38,7 @@ export async function sendReferral(form: FormData) {
   });
   const known =
     (phone && (await prisma.lead.findUnique({ where: { phone } }))) || (email && (await prisma.lead.findUnique({ where: { email } })));
-  if (!known) await prisma.lead.create({ data: { name, phone, email, source: "REFERRAL" } });
+  if (known) await reviveLead(known.id);
+  else await prisma.lead.create({ data: { name, phone, email, source: "REFERRAL" } });
   redirect(`/q/${token}/refer?sent=1`);
 }
