@@ -1,3 +1,4 @@
+import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import type { LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { missedCalls } from "@/lib/missedCalls";
@@ -40,7 +41,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         messages: { where: { direction: "out" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
       },
     }),
-    prisma.lead.findMany({ where: { createdAt: { gte: start }, status: { not: "SPAM" }, ...mine }, orderBy: { createdAt: "desc" }, include: { agent: { select: { name: true } } } }),
+    prisma.lead.findMany({ where: { createdAt: { gte: start }, status: { notIn: NOT_LEAD_STATUSES }, ...mine }, orderBy: { createdAt: "desc" }, include: { agent: { select: { name: true } } } }),
     prisma.call.findMany({ where: { startedAt: { gte: start } } }),
   ]);
 

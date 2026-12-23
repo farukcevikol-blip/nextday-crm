@@ -1,3 +1,4 @@
+import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import type { LeadStatus } from "@prisma/client";
@@ -31,7 +32,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const leads = await prisma.lead.findMany({
     where: {
       // Spam leads are hidden unless the Spam filter is picked.
-      ...(status ? { status } : { status: { not: "SPAM" as const } }),
+      ...(status ? { status } : { status: { notIn: NOT_LEAD_STATUSES } }),
       ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
       ...(range ? { createdAt: { gte: range.since, lt: range.until } } : {}),
     },

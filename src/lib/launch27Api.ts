@@ -321,3 +321,37 @@ export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
   }
   return counts;
 }
+
+export const launch27Login = () => login();
+
+/** +17032269171 → "(703) 226-9171", the form Launch27's booking search matches (pure). */
+export function launch27PhoneQuery(e164: string | null | undefined): string | null {
+  const d = String(e164 ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : null;
+}
+
+/** A booking made at least a day before `before` means the person was already a customer (pure). */
+export const EXISTING_GAP_MS = 864e5;
+export function bookedBefore(bookings: Obj[], before: Date): boolean {
+  return bookings.some((b) => {
+    const made = b.created_at ? new Date(b.created_at).getTime() : NaN;
+    return !Number.isNaN(made) && made <= before.getTime() - EXISTING_GAP_MS;
+  });
+}
+
+async function searchBookings(token: string, query: string): Promise<Obj[]> {
+  const q = new URLSearchParams({ query, limit: "100" });
+  const r = await fetch(`${BASE()}/staff/bookings?${q}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+  if (!r.ok) throw new Error(`Launch27 search ${r.status}`);
+  const page = (await r.json()) as Obj[] | Obj;
+  return Array.isArray(page) ? page : ((page.items ?? page.data ?? page.bookings ?? []) as Obj[]);
+}
+
+/** Was this phone / email already a Launch27 customer (a booking made a day or more before `before`)? */
+export async function launch27CustomerBefore(token: string, who: { phone?: string | null; email?: string | null }, before: Date) {
+  const phone = launch27PhoneQuery(who.phone);
+  if (phone && bookedBefore(await searchBookings(token, phone), before)) return true;
+  const email = who.email?.trim();
+  if (email && email.includes("@") && bookedBefore(await searchBookings(token, email), before)) return true;
+  return false;
+}
