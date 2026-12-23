@@ -2,8 +2,8 @@ import type { LeadStatus } from "@prisma/client";
 import { prisma } from "./db";
 
 /**
- * "Start Leads fresh": leads created before this moment are hidden from Leads, Today and the
- * lead / conversion numbers. Nothing is deleted; /debug turns it off and on. Null = off.
+ * "Start Leads fresh": leads created before this moment are hidden from Leads and Today, and
+ * the whole dashboard (and its drill-down lists) counts from this moment. Nothing is deleted; /debug turns it off and on. Null = off.
  */
 export async function leadsSince(): Promise<Date | null> {
   const r = await prisma.leadReset.findUnique({ where: { id: "default" } });

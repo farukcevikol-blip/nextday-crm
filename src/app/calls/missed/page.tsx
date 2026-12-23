@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { prisma } from "@/lib/db";
 import { missedCalls } from "@/lib/missedCalls";
 import { isDate, label } from "@/lib/calendar";
@@ -14,7 +15,9 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const day = isDate(sp.day) ? sp.day : undefined;
   const range = parseRange(day ? { from: day, to: day } : sp);
-  const { since, until, days, qs } = range;
+  const { until, days, qs } = range;
+  // Same start as the dashboard; a single ?day= shows the whole day.
+  const since = day ? range.since : laterOf(range.since, await leadsSince());
   // Later calls are loaded too, so call-backs after the range are still seen.
   const calls = await prisma.call.findMany({ where: { startedAt: { gte: since } } });
   const missed = missedCalls(calls).filter((m) => m.startedAt >= since && m.startedAt < until);
