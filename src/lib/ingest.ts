@@ -1,3 +1,4 @@
+import { checkLeadSoon } from "./existingLeads";
 import { prisma } from "./db";
 import { requestRating } from "./ratingRequest";
 import { normalizeName } from "./phone";
@@ -30,7 +31,7 @@ async function upsertLead(input: {
       },
     });
   }
-  return prisma.lead.create({
+  const lead = await prisma.lead.create({
     data: {
       name: input.name ?? null,
       phone: input.phone,
@@ -39,6 +40,9 @@ async function upsertLead(input: {
       agentId: input.agentId ?? null,
     },
   });
+  // Already a Launch27 customer? Then not a new lead (checked right after the webhook answers).
+  checkLeadSoon(lead.id);
+  return lead;
 }
 
 /** Find an active-or-not agent whose name matches, ignoring case, accents and Turkish letters. */

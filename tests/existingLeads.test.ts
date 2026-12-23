@@ -21,3 +21,9 @@ describe("bookedBefore", () => {
     expect(bookedBefore([], lead)).toBe(false);
   });
 });
+
+describe("bookedBefore ignores forecasted visits", () => {
+  it("created_at 0001-01-01 is not a real booking time", () => {
+    expect(bookedBefore([{ created_at: "0001-01-01T00:00:00Z" }], new Date("2026-12-18T15:00:00Z"))).toBe(false);
+  });
+});

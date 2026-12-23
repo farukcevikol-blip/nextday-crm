@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import type { LeadSource, LeadStatus } from "@prisma/client";
 import { prisma } from "./db";
 import { launch27CustomerBefore, launch27Login } from "./launch27Api";
 
@@ -6,6 +8,13 @@ const L27_SYNC = "launch27";
 const OPEN = ["NEW", "QUOTED", "FOLLOW_UP", "FOLLOW_UP_1", "FOLLOW_UP_2", "FOLLOW_UP_3", "NURTURE"] as const;
 const LOOKBACK_DAYS = 30;
 const EXISTING = { status: "EXISTING_CUSTOMER", source: "EXISTING" } as const;
+type Row = { id: string; status: LeadStatus; source: LeadSource };
+/** Mark a lead Existing customer, keeping its old status / source so it can be undone. */
+const markExisting = (l: Row) =>
+  prisma.lead.update({
+    where: { id: l.id },
+    data: { ...EXISTING, existingCheckedAt: new Date(), ...(l.status !== "EXISTING_CUSTOMER" ? { statusBeforeExisting: l.status, sourceBeforeExisting: l.source } : {}) },
+  });
 
 /**
  * An existing customer booked in Launch27: a recent open lead with the same phone or email
@@ -15,11 +24,12 @@ export async function markExistingCustomerLead(c: { phone?: string | null; email
   const or = [...(c.phone ? [{ phone: c.phone }] : []), ...(c.email ? [{ email: { equals: c.email, mode: "insensitive" as const } }] : [])];
   if (or.length === 0) return 0;
   const since = new Date(bookedAt.getTime() - LOOKBACK_DAYS * 864e5);
-  const r = await prisma.lead.updateMany({
+  const leads = await prisma.lead.findMany({
     where: { OR: or, status: { in: [...OPEN, "BOOKED"] }, createdAt: { gte: since, lte: new Date(bookedAt.getTime() + 864e5) } },
-    data: { ...EXISTING, existingCheckedAt: new Date() },
+    select: { id: true, status: true, source: true },
   });
-  return r.count;
+  for (const l of leads) await markExisting(l);
+  return leads.length;
 }
 
 /** Repair: existing customers' Launch27 bookings of the last 30 days → their open leads. */
@@ -49,7 +59,7 @@ export async function checkLeadsAgainstLaunch27(opts: { deadlineMs?: number; all
       OR: [{ phone: { not: null } }, { email: { not: null } }],
       ...(opts.all ? {} : { existingCheckedAt: null }),
     },
-    select: { id: true, phone: true, email: true, createdAt: true },
+    select: { id: true, phone: true, email: true, createdAt: true, status: true, source: true },
     orderBy: { createdAt: "desc" },
     take: opts.limit ?? 2000,
   });
@@ -60,7 +70,8 @@ export async function checkLeadsAgainstLaunch27(opts: { deadlineMs?: number; all
     if (late()) break;
     try {
       const existing = await launch27CustomerBefore(token, l, l.createdAt);
-      await prisma.lead.update({ where: { id: l.id }, data: { existingCheckedAt: new Date(), ...(existing ? EXISTING : {}) } });
+      if (existing) await markExisting(l);
+      else await prisma.lead.update({ where: { id: l.id }, data: { existingCheckedAt: new Date() } });
       out.checked++;
       if (existing) out.existing++;
     } catch {
@@ -68,5 +79,80 @@ export async function checkLeadsAgainstLaunch27(opts: { deadlineMs?: number; all
     }
   }
   out.left = leads.length - out.checked - out.errors;
+  return out;
+}
+
+/** Check one lead now. Returns true when it is an existing Launch27 customer. */
+export async function checkLeadNow(leadId: string) {
+  const l = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, phone: true, email: true, createdAt: true, status: true, source: true, existingCheckedAt: true } });
+  if (!l || l.existingCheckedAt || !(l.phone || l.email)) return false;
+  const token = await launch27Login();
+  const existing = await launch27CustomerBefore(token, l, l.createdAt);
+  if (existing && l.status !== "SPAM") await markExisting(l);
+  else await prisma.lead.update({ where: { id: leadId }, data: { existingCheckedAt: new Date() } });
+  return existing;
+}
+
+/**
+ * Right after a new lead is made (call ring, email): look it up in Launch27 once the webhook has
+ * answered, so an existing customer who picked "new client" leaves Leads within seconds.
+ * Outside a request (cron, tests) the 15-minute check picks it up instead.
+ */
+export function checkLeadSoon(leadId: string) {
+  if (!process.env.LAUNCH27_EMAIL || !process.env.LAUNCH27_PASSWORD) return;
+  try {
+    after(async () => {
+      try {
+        await checkLeadNow(leadId);
+      } catch (e) {
+        console.error("launch27 existing check", e);
+      }
+    });
+  } catch {
+    // not inside a request
+  }
+}
+
+/**
+ * Re-check every Existing customer lead with the current rule and give back the old status to
+ * the ones that are not. Dec 23, 2026: the first run counted Launch27's forecasted recurring
+ * visits (created_at 0001-01-01) as old bookings and kept no old status; for those the status is
+ * rebuilt: booked (Recurring if a recurring frequency) → Booked, a quote → Quoted, else New.
+ */
+export async function recheckExistingLeads(opts: { deadlineMs?: number } = {}) {
+  const started = Date.now();
+  const leads = await prisma.lead.findMany({
+    where: { status: "EXISTING_CUSTOMER" },
+    select: {
+      id: true, phone: true, email: true, createdAt: true, bookedAt: true, frequency: true,
+      statusBeforeExisting: true, sourceBeforeExisting: true,
+      _count: { select: { bookings: { where: { status: { not: "CANCELLED" } } }, quotes: true } },
+    },
+  });
+  const out = { checked: 0, restored: 0, stillExisting: 0, left: 0 };
+  if (leads.length === 0) return out;
+  const token = await launch27Login();
+  for (const l of leads) {
+    if (opts.deadlineMs != null && Date.now() - started > opts.deadlineMs) break;
+    out.checked++;
+    if (await launch27CustomerBefore(token, l, l.createdAt)) {
+      out.stillExisting++;
+      continue;
+    }
+    const booked = l._count.bookings > 0 || !!l.bookedAt;
+    const rebuilt: LeadStatus = booked ? (l.frequency && l.frequency !== "ONE_TIME" ? "RECURRING" : "BOOKED") : l._count.quotes > 0 ? "QUOTED" : "NEW";
+    await prisma.lead.update({
+      where: { id: l.id },
+      data: {
+        status: l.statusBeforeExisting ?? rebuilt,
+        source: l.sourceBeforeExisting ?? "OTHER",
+        statusBeforeExisting: null,
+        sourceBeforeExisting: null,
+        existingCheckedAt: new Date(),
+      },
+    });
+    out.restored++;
+  }
+  out.left = leads.length - out.checked;
   return out;
 }

@@ -1,3 +1,4 @@
+import { checkLeadSoon } from "./existingLeads";
 import { prisma } from "./db";
 import { scrubText } from "./scrub";
 import { parseLeadEmail, type InboundEmail } from "./emailLead";
@@ -91,6 +92,7 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
       data: { name: p.name, phone: p.phone, email: p.email, source: p.source, serviceType: p.service, ...(email.receivedAt ? { createdAt: email.receivedAt } : {}) },
     });
     leadId = lead.id;
+    checkLeadSoon(lead.id);
   }
 
   // Same email already on this lead (e.g. sent again without a usable id): keep one copy.
