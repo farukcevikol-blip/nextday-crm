@@ -1,7 +1,7 @@
 import { prisma } from "./db";
 import { requestRating } from "./ratingRequest";
 import { normalizeName } from "./phone";
-import type { ParsedCall, ParsedRecording } from "./zoom";
+import type { ParsedCall, ParsedRecording, ParsedRing } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
 import { scrubPayload } from "./scrub";
 import { linkLaunch27Booking } from "./leadBookings";
@@ -71,6 +71,20 @@ export async function findZoomAgent(call: Pick<ParsedCall, "agentExtId" | "agent
 
 export async function logWebhookEvent(source: string, event: string | null, body: unknown) {
   await prisma.webhookEvent.create({ data: { source, event, body: scrubPayload(body) as object } });
+}
+
+/**
+ * A NextDay New call is ringing (or was just picked up): make the lead now, so the agent can
+ * open it and type the name / email during the call. The call itself is saved when it ends.
+ */
+export async function ingestZoomRing(r: ParsedRing) {
+  if (!r.ndcNew || !r.callerNumber) return null;
+  let lead = await upsertLead({ phone: r.callerNumber, email: null });
+  if (r.event === "answered") {
+    const agent = await findZoomAgent(r);
+    if (agent && (!lead.agentId || lead.status === "NEW")) lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
+  }
+  return lead;
 }
 
 export async function ingestZoomCall(call: ParsedCall) {

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  parseZoomRingEvent,
+  ZOOM_RING_EVENTS,
   parseZoomCallEvent,
   parseZoomRecordingEvent,
   verifyZoomSignature,
@@ -7,7 +9,7 @@ import {
   ZOOM_CALL_EVENTS,
   ZOOM_RECORDING_EVENTS,
 } from "@/lib/zoom";
-import { ingestZoomCall, ingestZoomRecording, logWebhookEvent } from "@/lib/ingest";
+import { ingestZoomCall, ingestZoomRecording, ingestZoomRing, logWebhookEvent } from "@/lib/ingest";
 import { recordCallLegs, recordSms, ZOOM_SMS_EVENTS } from "@/lib/callReport";
 import { parseZoomTextEvent, saveZoomText, ZOOM_TEXT_EVENTS } from "@/lib/zoomTexts";
 
@@ -42,6 +44,11 @@ export async function POST(req: Request) {
     let kept = 0;
     for (const r of recs) if (await ingestZoomRecording(r)) kept++;
     return NextResponse.json({ recordings: kept });
+  }
+  if (ZOOM_RING_EVENTS.has(body.event)) {
+    const ring = parseZoomRingEvent(body);
+    const lead = ring ? await ingestZoomRing(ring) : null;
+    return NextResponse.json({ ring: true, lead: lead?.id ?? null });
   }
   if (ZOOM_TEXT_EVENTS.has(body.event)) {
     if (ZOOM_SMS_EVENTS.has(body.event)) await recordSms(body); // Reports page (sent texts per agent)
