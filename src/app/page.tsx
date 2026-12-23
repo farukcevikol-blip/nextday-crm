@@ -18,21 +18,20 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   // The dashboard opens on Today (user); other ranges via the buttons.
   const range = parseRange({ ...sp, days: sp.days ?? "1" });
-  const { since, until, days, qs } = range;
-  const when = { gte: since, lt: until };
-  // "Start Leads fresh": lead, new-booking and conversion numbers start there; calls and texts do not.
+  const { until, days, qs } = range;
+  // "Start Leads fresh": every number on the dashboard starts at the reset at the earliest.
   const reset = await leadsSince();
-  const leadStart = laterOf(since, reset);
-  const leadWhen = { gte: leadStart, lt: until };
+  const since = laterOf(range.since, reset);
+  const when = { gte: since, lt: until };
 
   const [agents, calls, leads, bookings, texts, allCalls] = await Promise.all([
     prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     // Missed queue rings are not counted as an agent's calls; outbound attempts are.
     prisma.call.findMany({ where: { startedAt: when, OR: [{ answered: true }, { direction: "outbound" }] } }),
     // Spam is not a lead: left out of lead counts and conversion.
-    prisma.lead.findMany({ where: { createdAt: leadWhen, status: { notIn: NOT_LEAD_STATUSES } } }),
+    prisma.lead.findMany({ where: { createdAt: when, status: { notIn: NOT_LEAD_STATUSES } } }),
     // Only new-customer bookings (with a lead); bookings for existing customers do not count.
-    prisma.booking.findMany({ where: { createdAt: leadWhen, leadId: { not: null } } }),
+    prisma.booking.findMany({ where: { createdAt: when, leadId: { not: null } } }),
     // Texts sent to customers (test mode counts too until Twilio is live).
     prisma.message.findMany({
       where: { channel: "sms", direction: "out", via: null, status: { in: ["sent", "test"] }, createdAt: when, leadId: { not: null } },
@@ -56,12 +55,12 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   // Leads an agent marked Booked / Recurring on the Leads page with no booking record behind them
   // count as a booking too (on the day they were marked), at the quoted price.
   const marked = await prisma.lead.findMany({
-    where: { status: { in: ["BOOKED", "RECURRING"] }, bookedAt: leadWhen, bookings: { none: {} } },
+    where: { status: { in: ["BOOKED", "RECURRING"] }, bookedAt: when, bookings: { none: {} } },
     select: { id: true, agentId: true, quotedPrice: true },
   });
   // Launch27 bookings with no lead in the CRM: Launch27 says whether the customer is new.
   const l27Only = (await launch27OnlyBookings(since, until)).filter((x) => !x.cancelled);
-  const l27New = l27Only.filter((x) => x.isNew && x.at >= leadStart);
+  const l27New = l27Only.filter((x) => x.isNew);
   const b = [
     ...l27New.map((x) => ({ agentId: x.agentId, leadId: null, amount: x.amount, status: "ACTIVE" as const })),
     ...bookings.map((x) => ({ ...x, amount: x.amount === null ? null : Number(x.amount) })),
@@ -98,6 +97,11 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <h1>Dashboard</h1>
+      {reset && reset > range.since && (
+        <p className="muted-s">
+          Counting from {reset.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.
+        </p>
+      )}
       <div className="range-bar">
         <div className="pills">
           {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => (

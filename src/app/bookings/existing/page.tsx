@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { parseRange } from "@/lib/dateRange";
@@ -12,7 +13,8 @@ const time = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_Yor
 export default async function ExistingBookingsPage({ searchParams }: { searchParams: Promise<{ agent?: string; days?: string; from?: string; to?: string }> }) {
   const sp = await searchParams;
   const range = parseRange(sp);
-  const { since, until, days, qs } = range;
+  const { until, days, qs } = range;
+  const since = laterOf(range.since, await leadsSince()); // same as the dashboard
   const agents = new Map((await prisma.agent.findMany({ select: { id: true, name: true } })).map((a) => [a.id, a.name]));
   const everything = await existingCustomerBookings(since, until, { includeMarked: true });
   const all = everything.filter((b) => !b.marked);

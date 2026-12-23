@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { parseRange } from "@/lib/dateRange";
@@ -12,7 +13,8 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const dir = sp.dir === "out" ? "out" : "in";
   const range = parseRange(sp);
-  const { since, until, days, qs } = range;
+  const { until, days, qs } = range;
+  const since = laterOf(range.since, await leadsSince()); // same as the dashboard
   const agent = sp.agent ? await prisma.agent.findUnique({ where: { id: sp.agent }, select: { id: true, name: true } }) : null;
   const calls = await prisma.call.findMany({
     where: {

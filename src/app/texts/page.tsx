@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { parseRange } from "@/lib/dateRange";
@@ -12,7 +13,8 @@ const time = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_Yor
 export default async function TextsPage({ searchParams }: { searchParams: Promise<{ agent?: string; days?: string; from?: string; to?: string }> }) {
   const sp = await searchParams;
   const range = parseRange(sp);
-  const { since, until, days, qs } = range;
+  const { until, days, qs } = range;
+  const since = laterOf(range.since, await leadsSince()); // same as the dashboard
   const all = await prisma.message.findMany({
     where: { channel: "sms", direction: "out", via: null, status: { in: ["sent", "test"] }, createdAt: { gte: since, lt: until }, leadId: { not: null } },
     orderBy: { createdAt: "desc" },
