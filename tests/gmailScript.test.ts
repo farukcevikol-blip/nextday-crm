@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeInboundEmail } from "@/lib/emailLead";
+import { emailDate, normalizeInboundEmail } from "@/lib/emailLead";
 import { gmailLeadScript } from "@/lib/gmailScript";
 import { identityOk } from "@/lib/googleIdentity";
 
@@ -29,5 +29,12 @@ describe("Apps Script email payload", () => {
     expect(identityOk({ ...ok, email_verified: "false" }, ["info@nextdaycleaning.com"], now)).toBe(false);
     expect(identityOk({ ...ok, exp: "500" }, ["info@nextdaycleaning.com"], now)).toBe(false);
     expect(identityOk({ ...ok, iss: "evil.com" }, ["info@nextdaycleaning.com"], now)).toBe(false);
+  });
+  it("reads the email date only when it is sane", () => {
+    const now = Date.parse("2026-12-23T21:00:00Z");
+    expect(emailDate("2026-12-20T15:00:00.000Z", now)?.toISOString()).toBe("2026-12-20T15:00:00.000Z");
+    expect(emailDate("2027-01-20T15:00:00Z", now)).toBeNull();
+    expect(emailDate("2026-01-01T00:00:00Z", now)).toBeNull();
+    expect(emailDate("nonsense", now)).toBeNull();
   });
 });

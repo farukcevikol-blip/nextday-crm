@@ -15,6 +15,7 @@ export type InboundEmail = {
   subject: string;
   text: string;
   messageId: string | null;
+  receivedAt?: Date | null; // when the email arrived (only if sane: last 60 days, not in the future)
 };
 
 export type ParsedLead = {
@@ -78,6 +79,15 @@ function htmlToText(html: string): string {
     .replace(/\n{3,}/g, "\n\n");
 }
 
+/** Arrival time of the email; anything odd (unparseable, future, older than 60 days) is ignored. */
+export function emailDate(v: string | null, now = Date.now()): Date | null {
+  if (!v) return null;
+  const d = /^\d{12,13}$/.test(v) ? new Date(Number(v)) : new Date(v);
+  const t = d.getTime();
+  if (Number.isNaN(t) || t > now + 5 * 60e3 || t < now - 60 * 864e5) return null;
+  return d;
+}
+
 /** Accepts Zapier "Email by Zapier", Mailgun/Postmark-style or our own field names. */
 export function normalizeInboundEmail(body: Record<string, unknown>): InboundEmail {
   const fromRaw = pick(body, ["from.email", "from", "from__email", "from_email", "sender", "From", "raw.payload.headers.From"]);
@@ -92,6 +102,7 @@ export function normalizeInboundEmail(body: Record<string, unknown>): InboundEma
     text: text.replace(/\r\n?/g, "\n").slice(0, 20000),
     // Gmail's own message id first: stable for the same email, so a re-sent email is not added twice.
     messageId: pick(body, ["id", "raw.id", "message_id", "messageId", "MessageID", "Message-Id"]),
+    receivedAt: emailDate(pick(body, ["date", "Date", "received_at", "internal_date"])),
   };
 }
 
