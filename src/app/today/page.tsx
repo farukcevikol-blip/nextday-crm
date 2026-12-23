@@ -5,6 +5,7 @@ import { todayEastern, addDays } from "@/lib/calendar";
 import { easternMidnight } from "@/lib/dateRange";
 import { formatPhone, normalizePhone } from "@/lib/phone";
 import { statusLabel } from "@/lib/leadStatus";
+import { markRequestHandled } from "@/lib/portalStaff";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const missedLeads = new Map((await prisma.lead.findMany({ where: { id: { in: missedLeadIds } }, select: { id: true, name: true } })).map((l) => [l.id, l.name]));
   const openMissed = missed.filter((m) => !m.calledBackAt).length;
 
+  const requests = await prisma.portalRequest.findMany({
+    where: { handledAt: null, createdAt: { gte: new Date(now.getTime() - 30 * 864e5) } },
+    orderBy: { createdAt: "asc" },
+    include: { lead: { select: { id: true, name: true, phone: true } } },
+  });
+
   const tel = (p: string | null) => {
     const e = normalizePhone(p);
     return e ? <a href={`tel:${e}`}>{formatPhone(e)}</a> : "–";
@@ -76,6 +83,31 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <a href="#missed" className="stat stat-link"><div className="label">Missed calls not called back</div><div className="value" style={{ color: openMissed ? "var(--danger)" : undefined }}>{openMissed}</div></a>
         <a href="#new" className="stat stat-link"><div className="label">New leads today</div><div className="value">{newLeads.length}</div></a>
       </div>
+
+      {requests.length > 0 && (
+        <>
+          <h2 id="requests">Customer requests <span className="count">{requests.length}</span></h2>
+          <p className="muted-s" style={{ marginTop: -6 }}>Sent by customers from their quote page: new requests and referred friends.</p>
+          <table>
+            <thead><tr><th>Sent</th><th>Customer</th><th>Request</th><th></th></tr></thead>
+            <tbody>
+              {requests.map((r) => (
+                <tr key={r.id}>
+                  <td>{ago(r.createdAt, now)}</td>
+                  <td><a href={`/leads/${r.lead.id}`}>{r.lead.name ?? "Customer"}</a><div>{tel(r.lead.phone)}</div></td>
+                  <td>
+                    {r.kind === "referral"
+                      ? <><strong>Referred a friend:</strong> {r.name} · {tel(r.phone)}{r.email ? ` · ${r.email}` : ""}</>
+                      : <><strong>{r.service ?? "Request"}</strong>{r.preferred ? ` · wants ${r.preferred}` : ""}</>}
+                    {r.details && <div className="muted-s" style={{ whiteSpace: "pre-wrap" }}>{r.details}</div>}
+                  </td>
+                  <td><form action={markRequestHandled}><input type="hidden" name="id" value={r.id} /><button type="submit">Done</button></form></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
       <h2 id="missed">Missed calls today <span className="count">{missed.length}</span></h2>
       {missed.length === 0 ? <div className="card empty">No missed calls today.</div> : (

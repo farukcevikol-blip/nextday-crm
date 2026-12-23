@@ -99,6 +99,8 @@ export function apiBookingToRaw(b: Obj): Obj {
     is_new_customer: b.user?.is_new_customer === true ? "true" : "false",
     created_at: b.created_at ?? undefined,
     user_id: b.user?.id != null ? String(b.user.id) : undefined,
+    staff_notes: typeof b.staff_notes === "string" && b.staff_notes.trim() ? b.staff_notes : undefined,
+    customer_notes: typeof b.customer_notes === "string" && b.customer_notes.trim() ? b.customer_notes : undefined,
     via: "launch27_api",
   };
 }
@@ -291,7 +293,9 @@ export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
           (f.serviceDate && crm.serviceDate?.getTime() !== f.serviceDate.getTime()) ||
           (f.startMin != null && crm.startMin !== f.startMin) ||
           (f.durationMin != null && crm.durationMin !== f.durationMin) ||
-          (team && crm.team?.name.toLowerCase() !== team.toLowerCase());
+          (team && crm.team?.name.toLowerCase() !== team.toLowerCase()) ||
+          (f.notes != null && crm.notes !== f.notes) ||
+          (f.customerNotes != null && crm.customerNotes !== f.customerNotes);
         if (changed) {
           await syncLaunch27Booking(raw, { updateOnly: true });
           counts.updated++;
