@@ -92,7 +92,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         <a href="/customers" style={{ color: "inherit" }}>Customers</a>
         <span style={{ color: "var(--muted)", fontWeight: 400, fontSize: 20 }}>/ {c.name ?? "Customer"}</span>
       </h1>
-      {sp.msg && <p style={{ color: "#b42318" }}>⚠️ {sp.msg}</p>}
+      {sp.msg && <p style={{ color: "var(--danger)" }}>⚠️ {sp.msg}</p>}
 
       <div className="cust">
         <aside className="cust-side card">

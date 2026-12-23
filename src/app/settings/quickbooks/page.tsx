@@ -11,7 +11,7 @@ export default async function QuickBooksSettings({ searchParams }: { searchParam
       <h1>QuickBooks</h1>
       <p className="muted-s">Help with QuickBooks in this CRM: email <a href="mailto:info@nextdaycleaning.com">info@nextdaycleaning.com</a>. When an error mentions an intuit_tid, include it in your message.</p>
       {sp.ok && <p style={{ color: "var(--brand-dark)", fontWeight: 600 }}>✓ Connected to QuickBooks.</p>}
-      {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ {sp.error}</p>}
       <div className="card" style={{ maxWidth: 720 }}>
         {c ? (
           <>

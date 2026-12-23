@@ -44,7 +44,7 @@ export default async function LeadEmails({ params, searchParams }: { params: Pro
         </p>
       )}
 
-      {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
       <form action={sendLeadEmail} className="card chat-form" style={{ maxWidth: 820 }}>
         <input type="hidden" name="leadId" value={lead.id} />
         <input name="subject" placeholder="Subject" maxLength={200} required disabled={!lead.email} style={{ width: "100%", boxSizing: "border-box", marginBottom: 8 }} />

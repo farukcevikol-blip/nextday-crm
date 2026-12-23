@@ -136,7 +136,7 @@ export function BookingForm({
       {d.customerId && <input type="hidden" name="customerId" value={d.customerId} />}
       <input type="hidden" name="total" value={t.total} />
       <div>
-        {error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ {error}</p>}
+        {error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ {error}</p>}
         <Section title="Who">
           <Row label="Email*"><input name="email" type="email" placeholder="Email*" defaultValue={d.email} /></Row>
           <Row label="Name*">

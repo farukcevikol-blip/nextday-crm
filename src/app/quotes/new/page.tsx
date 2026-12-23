@@ -21,7 +21,7 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1>New quote</h1>
-      {sp.error && <p style={{ color: "#b00020" }}>⚠️ {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)" }}>⚠️ {sp.error}</p>}
       {testMode && (
         <p className="card" style={{ background: "#fffaeb", borderColor: "#fedf89", maxWidth: 640 }}>
           Test mode: {!emailConfigured() && "email"}{!emailConfigured() && !smsConfigured() && " and "}{!smsConfigured() && "SMS"} provider is not

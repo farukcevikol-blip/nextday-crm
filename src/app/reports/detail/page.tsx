@@ -31,7 +31,7 @@ function Cells({ t }: { t: Totals }) {
       <td style={r}>{mins(t.outSec)}</td>
       <td style={r}><strong>{hm(talkSec(t))}</strong></td>
       <td style={r}>{avg(t)}</td>
-      <td style={{ ...r, color: t.missed ? "#c62828" : undefined }}>{t.missed}</td>
+      <td style={{ ...r, color: t.missed ? "var(--danger)" : undefined }}>{t.missed}</td>
     </>
   );
 }

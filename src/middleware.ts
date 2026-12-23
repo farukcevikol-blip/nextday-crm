@@ -6,7 +6,8 @@ import { OWNER_ID, SESSION_COOKIE, readSession, safeEqual } from "@/lib/session"
 // Every page needs a login: a user account (Users page) or the owner login from Vercel
 // (ADMIN_USER / ADMIN_PASSWORD, also as HTTP Basic for scripts). Runs on Node.js so it can
 // check that the user is still active.
-export const config = { runtime: "nodejs" };
+// Static files (CSS, scripts, logo) are public so the login page looks right before sign-in.
+export const config = { runtime: "nodejs", matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.webp).*)"] };
 
 const ADMIN_ONLY = ["/settings/users", "/debug"];
 

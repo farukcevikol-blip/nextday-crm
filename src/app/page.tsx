@@ -104,7 +104,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <a href={`/bookings/existing?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Existing customer bookings</div><div className="value">{existing.length}</div><div className="muted-s">{usd(Math.round(existingRevenue))}</div></a>
         <a href={`/calls?dir=in&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></a>
         <a href={`/calls?dir=out&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Outgoing calls</div><div className="value">{outgoing.length}</div></a>
-        <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "#c62828" : undefined }}>{missed.length}</div></a>
+        <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "var(--danger)" : undefined }}>{missed.length}</div></a>
         <a href={`/texts?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Texts sent</div><div className="value">{textsTotal}</div></a>
       </div>
       <h2>Agent performance</h2>

@@ -34,7 +34,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           automatically. Bookings already in the CRM are updated, not doubled. Company placeholder slots are skipped.
         </p>
         {sp.done && <p className="ok-s">✓ {sp.done}</p>}
-        {sp.error && <p style={{ color: "#b42318" }}>⚠️ {sp.error}</p>}
+        {sp.error && <p style={{ color: "var(--danger)" }}>⚠️ {sp.error}</p>}
         <form action={runImport} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <input type="file" name="file" accept=".json,application/json" required />
           <button className="bk-btn" style={{ padding: "9px 18px" }}>Import</button>

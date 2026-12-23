@@ -33,7 +33,7 @@ export default async function CustomerTexts({ params, searchParams }: { params: 
       <p className="muted-s" style={{ marginTop: -6 }}>
         {phone ? formatPhone(phone) : "No phone"}
         {" · "}<a href={`/customers/${c.id}/emails`}>Emails</a>
-        {optOut && <strong style={{ color: "#b42318" }}> · Customer replied STOP (opted out)</strong>}
+        {optOut && <strong style={{ color: "var(--danger)" }}> · Customer replied STOP (opted out)</strong>}
       </p>
       {!smsConfigured() && (
         <p className="card" style={{ background: "#fffaeb", borderColor: "#fedf89", maxWidth: 720 }}>
@@ -63,7 +63,7 @@ export default async function CustomerTexts({ params, searchParams }: { params: 
         })}
       </div>
 
-      {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
       <form action={sendCustomerText} className="card chat-form">
         <input type="hidden" name="customerId" value={c.id} />
         <textarea name="body" rows={3} maxLength={1000} placeholder={phone ? "Type a text message…" : "No phone number"} disabled={!phone || optOut} required />

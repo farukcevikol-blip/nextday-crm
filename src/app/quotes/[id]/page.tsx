@@ -11,7 +11,7 @@ import { quoteEmail, quoteSms, formatDate } from "@/lib/quoteTemplates";
 export const dynamic = "force-dynamic";
 
 const cell = { verticalAlign: "top" as const };
-const COLORS: Record<string, string> = { sent: "#0a7d32", test: "#8a6d00", blocked: "#b00020", failed: "#b00020" };
+const COLORS: Record<string, string> = { sent: "#0a7d32", test: "#8a6d00", blocked: "var(--danger)", failed: "var(--danger)" };
 
 export default async function QuotePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const { id } = await params;
@@ -38,7 +38,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         {q.bathrooms != null && ` · ${q.bathrooms} bath`}
         {q.serviceDate && ` · ${formatDate(q.serviceDate)}`} · Agent: {q.agent?.name ?? "–"}
       </p>
-      <p>Phone: {q.lead.phone ?? "–"} · Email: {q.lead.email ?? "–"} {q.lead.smsOptOut && <strong style={{ color: "#b00020" }}>· opted out of texts</strong>}</p>
+      <p>Phone: {q.lead.phone ?? "–"} · Email: {q.lead.email ?? "–"} {q.lead.smsOptOut && <strong style={{ color: "var(--danger)" }}>· opted out of texts</strong>}</p>
 
       <p>
         Customer link: <a href={view.link ?? "#"} target="_blank">{view.link}</a> ·{" "}
@@ -59,13 +59,13 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <a href={`/bookings/${q.booking.id}`}>Open booking</a>
           <form action={cancelBooking}>
             <input type="hidden" name="id" value={q.booking.id} />
-            <button style={{ background: "#fff", color: "#b42318", border: "1px solid #fda29b" }}>Cancel booking</button>
+            <button style={{ background: "#fff", color: "var(--danger)", border: "1px solid #fda29b" }}>Cancel booking</button>
           </form>
         </div>
       ) : (
         <p><a href={`/bookings/new?quote=${q.id}`} className="convert-btn big">📅 Convert to booking</a></p>
       )}
-      {sp.error && <p style={{ color: "#b00020" }}>⚠️ {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)" }}>⚠️ {sp.error}</p>}
       <h3>Attachments</h3>
       {q.attachments.length === 0 ? <p>None yet.</p> : (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
@@ -83,7 +83,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                   {formatSize(a.size)}
                   <form action={deleteAttachment}>
                     <input type="hidden" name="id" value={a.id} />
-                    <button className="link-danger" style={{ background: "none", border: 0, color: "#b42318", padding: 0, cursor: "pointer", fontSize: 12 }}>Remove</button>
+                    <button className="link-danger" style={{ background: "none", border: 0, color: "var(--danger)", padding: 0, cursor: "pointer", fontSize: 12 }}>Remove</button>
                   </form>
                 </div>
               </div>

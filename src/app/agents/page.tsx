@@ -83,7 +83,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     <>
       <h1>Agents</h1>
       {error === "duplicate" && (
-        <p style={{ color: "#b00020" }}>Not saved: another agent already uses that email or Launch27 name. Change it and press Save again.</p>
+        <p style={{ color: "var(--danger)" }}>Not saved: another agent already uses that email or Launch27 name. Change it and press Save again.</p>
       )}
       <p style={{ maxWidth: 800 }}>
         Enter each agent&apos;s name exactly as it appears in Zoom Phone. Calls are matched by that name and the Zoom

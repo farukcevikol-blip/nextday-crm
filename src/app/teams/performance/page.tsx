@@ -86,7 +86,7 @@ export default async function TeamPerformance({ searchParams }: { searchParams: 
         <div className="stat"><div className="label">Revenue</div><div className="value">{usd(total.revenue)}</div></div>
         <div className="stat"><div className="label">Avg rating ({total.ratings})</div><div className="value">{avg ?? "–"} {avg && <span className="stars" style={{ fontSize: 18 }}>{stars(avg)}</span>}</div></div>
         <a href={open("earned")} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Recurring customers earned</div><div className="value" style={{ color: "var(--brand-dark)" }}>+{total.earned}</div></a>
-        <a href={open("lost")} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Recurring customers cancelled</div><div className="value" style={{ color: "#b42318" }}>−{total.lost}</div></a>
+        <a href={open("lost")} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Recurring customers cancelled</div><div className="value" style={{ color: "var(--danger)" }}>−{total.lost}</div></a>
       </div>
 
       <table>
@@ -112,12 +112,12 @@ export default async function TeamPerformance({ searchParams }: { searchParams: 
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   {k.avgRating != null ? <><strong>{k.avgRating.toFixed(1)}</strong> <span className="stars">{stars(k.avgRating)}</span> <span className="muted-s">({k.ratings})</span></> : <span className="muted-s">no ratings</span>}
                 </td>
-                <td style={{ textAlign: "right" }}>{k.ratings ? <>{k.fiveStars} / <span style={{ color: k.lowRatings ? "#b42318" : undefined }}>{k.lowRatings}</span></> : "–"}</td>
+                <td style={{ textAlign: "right" }}>{k.ratings ? <>{k.fiveStars} / <span style={{ color: k.lowRatings ? "var(--danger)" : undefined }}>{k.lowRatings}</span></> : "–"}</td>
                 <td style={{ textAlign: "right" }}>{k.jobs ? <a href={open("jobs", k.teamId)}>{k.jobs}</a> : 0}</td>
                 <td style={{ textAlign: "right" }}>{usd(k.revenue)}</td>
                 <td style={{ textAlign: "right", color: k.recurringEarned ? "var(--brand-dark)" : undefined }}>{k.recurringEarned ? <a href={open("earned", k.teamId)} style={{ color: "inherit" }}>+{k.recurringEarned}</a> : 0}</td>
-                <td style={{ textAlign: "right", color: k.recurringCancelled ? "#b42318" : undefined }}>{k.recurringCancelled ? <a href={open("lost", k.teamId)} style={{ color: "inherit" }}>−{k.recurringCancelled}</a> : 0}</td>
-                <td style={{ textAlign: "right", fontWeight: 700, color: k.netRecurring > 0 ? "var(--brand-dark)" : k.netRecurring < 0 ? "#b42318" : undefined }}>{k.netRecurring > 0 ? `+${k.netRecurring}` : k.netRecurring}</td>
+                <td style={{ textAlign: "right", color: k.recurringCancelled ? "var(--danger)" : undefined }}>{k.recurringCancelled ? <a href={open("lost", k.teamId)} style={{ color: "inherit" }}>−{k.recurringCancelled}</a> : 0}</td>
+                <td style={{ textAlign: "right", fontWeight: 700, color: k.netRecurring > 0 ? "var(--brand-dark)" : k.netRecurring < 0 ? "var(--danger)" : undefined }}>{k.netRecurring > 0 ? `+${k.netRecurring}` : k.netRecurring}</td>
                 <td style={{ textAlign: "right" }}>{k.cancelledJobs ? <a href={open("cancelled", k.teamId)}>{k.cancelledJobs}</a> : 0}</td>
               </tr>
             );

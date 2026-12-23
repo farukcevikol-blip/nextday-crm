@@ -43,7 +43,7 @@ export default async function CustomerEmails({ params, searchParams }: { params:
         </p>
       )}
 
-      {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
       <form action={sendCustomerEmail} className="card chat-form" style={{ maxWidth: 820 }}>
         <input type="hidden" name="customerId" value={c.id} />
         <input name="subject" placeholder="Subject" maxLength={200} required disabled={!c.email} style={{ width: "100%", boxSizing: "border-box", marginBottom: 8 }} />

@@ -22,7 +22,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         <strong> Staff</strong> can use everything else. Turning a login off signs that person out right away.
       </p>
       {sp.ok && <p style={{ color: "var(--brand-dark)", fontWeight: 600 }}>✓ {sp.ok}</p>}
-      {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ {sp.error}</p>}
 
       <div className="card" style={{ maxWidth: 900 }}>
         <h2 style={{ marginTop: 0, fontSize: 17 }}>Add a person</h2>
@@ -57,7 +57,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </td>
               <td style={{ whiteSpace: "nowrap" }}>
                 {fmt(u.lastLoginAt)}
-                {u.lastFailedAt && (!u.lastLoginAt || u.lastFailedAt > u.lastLoginAt) && <div className="muted-s" style={{ color: "#b42318" }}>Wrong password {fmt(u.lastFailedAt)}</div>}
+                {u.lastFailedAt && (!u.lastLoginAt || u.lastFailedAt > u.lastLoginAt) && <div className="muted-s" style={{ color: "var(--danger)" }}>Wrong password {fmt(u.lastFailedAt)}</div>}
               </td>
               <td>
                 <form action={resetUserPassword} style={{ display: "flex", gap: 6 }}>

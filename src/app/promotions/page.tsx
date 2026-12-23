@@ -39,7 +39,7 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Send a deal</h2>
-        {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
+        {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
         {(!emailConfigured() || !smsConfigured()) && (
           <p className="muted-s">Test mode for {[!emailConfigured() && "email", !smsConfigured() && "texts"].filter(Boolean).join(" and ")}: messages are saved in the CRM but not really sent until Resend / Twilio are set up.</p>
         )}
