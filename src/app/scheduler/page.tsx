@@ -1,14 +1,18 @@
 import { prisma } from "@/lib/db";
 import { DateJump } from "@/components/DateJump";
+import { BookingMap, type MapPoint } from "@/components/BookingMap";
+import { geocodeBookings } from "@/lib/geocode";
 import { frequencyWeeks, forecastDates } from "@/lib/recurring";
 import { addDays, dateToDay, dayToDate, isDate, label, minutesLabel, timeSlots, todayEastern, weekDays } from "@/lib/calendar";
 
 type GridProps = { teams: TeamRow[]; jobs: Job[]; days: string[]; today: string; hrefDay: (d: string) => string; teamOf: Map<string, TeamRow> };
 
 export const dynamic = "force-dynamic";
+// The map looks up new addresses the first time it opens.
+export const maxDuration = 60;
 
 type View = "day" | "week" | "month";
-type Layout = "normal" | "vertical" | "horizontal";
+type Layout = "normal" | "vertical" | "horizontal" | "map";
 const DEFAULT_LAYOUT: Record<View, Layout> = { day: "vertical", week: "horizontal", month: "normal" };
 
 /** All days of the month containing `date`. */
@@ -29,7 +33,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
   const today = todayEastern();
   const date = isDate(sp.date) ? sp.date : today;
   const view: View = sp.view === "week" || sp.view === "month" ? sp.view : "day";
-  const layout: Layout = sp.layout === "normal" || sp.layout === "vertical" || sp.layout === "horizontal" ? sp.layout : DEFAULT_LAYOUT[view];
+  const layout: Layout = sp.layout === "normal" || sp.layout === "vertical" || sp.layout === "horizontal" || sp.layout === "map" ? sp.layout : DEFAULT_LAYOUT[view];
   const teams = await prisma.team.findMany({
     where: { active: true },
     include: { members: { orderBy: { name: "asc" } } },
@@ -50,6 +54,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
   });
   const jobs: Job[] = rows.map((b) => ({
     id: b.id,
+    bookingId: b.id,
     day: dateToDay(b.serviceDate!),
     teamId: b.teamId ?? NO_TEAM,
     startMin: b.startMin ?? 6 * 60,
@@ -67,6 +72,21 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
   const busy = new Set(jobs.map((j) => j.teamId));
   const allTeams = [...withNone.filter((t) => busy.has(t.id)), ...withNone.filter((t) => !busy.has(t.id))];
   const teamOf = new Map(withNone.map((t) => [t.id, t]));
+
+  // Map layout: every job of the period as a pin, coloured by team.
+  let points: MapPoint[] = [];
+  let noAddress = 0;
+  if (layout === "map") {
+    const ids = [...new Set(jobs.map((j) => j.bookingId))];
+    await geocodeBookings(ids);
+    const geo = new Map((await prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, lat: true, lng: true } })).map((g) => [g.id, g]));
+    for (const j of jobs) {
+      const g = geo.get(j.bookingId);
+      if (g?.lat == null || g.lng == null) { noAddress++; continue; }
+      const t = teamOf.get(j.teamId);
+      points.push({ id: j.id, lat: g.lat, lng: g.lng, color: t?.color ?? "#98a2b3", title: j.title, team: t?.name ?? "Not assigned", time: minutesLabel(j.startMin), day: label(j.day, { weekday: "short", month: "short", day: "numeric" }), service: j.service, href: j.href });
+    }
+  }
 
   const href = (d: string, v: View = view, l: Layout | null = sp.layout ? layout : null) =>
     `/scheduler?view=${v}&date=${d}${l ? `&layout=${l}` : ""}`;
@@ -91,7 +111,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
           ))}
         </div>
         <div className="seg">
-          {(["normal", "vertical", "horizontal"] as Layout[]).map((l) => (
+          {(["normal", "vertical", "horizontal", "map"] as Layout[]).map((l) => (
             <a key={l} href={href(date, view, l)} className={layout === l ? "active" : ""}>{l[0].toUpperCase() + l.slice(1)}</a>
           ))}
         </div>
@@ -111,6 +131,17 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
         </div>
       ) : (
         <div className="sched-wrap">
+          {layout === "map" && (
+            <>
+              <div className="map-legend">
+                {allTeams.filter((t) => busy.has(t.id)).map((t) => (
+                  <span key={t.id}><i style={{ background: t.color }} />{t.name} ({jobs.filter((j) => j.teamId === t.id).length})</span>
+                ))}
+              </div>
+              <BookingMap points={points} />
+              <p className="muted-s">{points.length} of {jobs.length} jobs on the map.{noAddress ? ` ${noAddress} have no address that could be found.` : ""}</p>
+            </>
+          )}
           {view === "day" && layout === "vertical" && <DayGrid teams={allTeams} jobs={jobs} />}
           {view === "day" && layout === "horizontal" && <DayRows {...props} />}
           {view === "day" && layout === "normal" && <DayNormal {...props} />}
@@ -127,7 +158,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
 }
 
 type TeamRow = { id: string; name: string; color: string; members: { name: string }[] };
-type Job = { id: string; day: string; teamId: string; startMin: number; durationMin: number; title: string; service: string | null; href: string | null; repeat?: boolean };
+type Job = { id: string; bookingId: string; day: string; teamId: string; startMin: number; durationMin: number; title: string; service: string | null; href: string | null; repeat?: boolean };
 
 /** Upcoming visits of weekly / biweekly / … bookings, like Launch27's forecasted recurring bookings. */
 async function recurringJobs(from: string, to: string): Promise<Job[]> {
@@ -155,6 +186,7 @@ async function recurringJobs(from: string, to: string): Promise<Job[]> {
     for (const day of forecastDates(start, frequencyWeeks(b.frequency)!, from, to, next)) {
       out.push({
         id: `${b.id}:${day}`,
+        bookingId: b.id,
         day,
         teamId: b.teamId ?? NO_TEAM,
         startMin: b.startMin ?? 6 * 60,

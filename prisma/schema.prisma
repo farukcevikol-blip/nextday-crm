@@ -141,6 +141,10 @@ model Booking {
   city              String?
   state             String?
   zip               String?
+  lat               Float? // map view: looked up from the address (US Census geocoder)
+  lng               Float?
+  geocodedAt        DateTime? // last lookup, also when nothing was found
+  geocodedFor       String? // the address that was looked up; a new address is looked up again
   notes             String? // by staff
   customerNotes     String?
   frequency         String?

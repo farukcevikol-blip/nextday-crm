@@ -323,3 +323,10 @@ tr.row-done td { color: var(--muted); }
 .type-card .type-btn { align-self: flex-start; margin-top: auto; background: var(--brand); color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 600; }
 .back-btn { display: inline-flex; align-items: center; gap: 4px; padding: 9px 14px 9px 10px; border-radius: 10px; background: #fff; color: var(--text); flex: none; }
 .back-btn svg { width: 18px; height: 18px; }
+
+/* Scheduler map */
+.booking-map { height: 640px; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: var(--shadow); margin-bottom: 10px; z-index: 0; }
+.map-pin { background: none; border: 0; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; font-size: 14px; }
+.map-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); }
+@media (max-width: 820px) { .booking-map { height: 70vh; } }
