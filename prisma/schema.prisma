@@ -91,6 +91,7 @@ model Lead {
   promoOptOut     Boolean     @default(false) // unsubscribed from promotion emails
   quotes          Quote[]
   messages        Message[]
+  requests        PortalRequest[]
   agentId         String?
   agent           Agent?      @relation(fields: [agentId], references: [id])
   calls           Call[]
@@ -464,4 +465,23 @@ model ZoomCall {
   createdAt   DateTime @default(now())
 
   @@index([startedAt])
+}
+
+/// Sent by a customer from their quote page (customer portal): a new request or a referred friend.
+model PortalRequest {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id])
+  kind      String // request | referral
+  service   String?
+  preferred String? // preferred date, as typed
+  name      String? // referral: friend's name
+  phone     String?
+  email     String?
+  details   String?
+  handledAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+  @@index([createdAt])
 }

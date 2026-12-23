@@ -32,13 +32,14 @@ export default async function CustomerQuote({
   rows.push(["Frequency", q.frequency]);
   if (home) rows.push(["Home", home]);
   if (date) rows.push(["Preferred date", date]);
+  const others = await prisma.quote.findMany({ where: { leadId: q.leadId, NOT: { id: q.id } }, select: { id: true } });
   const tel = COMPANY.phone.replace(/[^\d+]/g, "");
   const approved = Boolean(q.acceptedAt || sp.accepted);
 
   return (
-    <div style={{ position: "fixed", inset: 0, overflow: "auto", background: "#f5f6f8", zIndex: 10 }}>
-      <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 16px", fontFamily: "system-ui, sans-serif", color: "#1d1d1f" }}>
-        <img src="/logo.webp" alt={COMPANY.name} style={{ width: 170, height: "auto", display: "block", margin: "4px 0 20px" }} />
+    <div className="portal-page" style={{ maxWidth: 620 }}>
+        <h1 className="portal-h1">Your quote</h1>
+        {others.length > 0 && <p className="portal-sub"><a href={`/q/${token}/quotes`}>See all your quotes ({others.length + 1})</a></p>}
         <div style={card}>
           <div style={{ color: "#666" }}>Quote for {q.lead.name ?? "you"}</div>
           <div style={{ fontSize: 40, fontWeight: 700, margin: "8px 0 16px" }}>{money(Number(q.price))}</div>
@@ -103,7 +104,6 @@ export default async function CustomerQuote({
           {q.agent ? `Prepared by ${q.agent.name.split(/\s+/)[0]} · ` : ""}
           {q.createdAt.toLocaleDateString("en-US", { timeZone: "America/New_York", dateStyle: "medium" })}
         </p>
-      </div>
     </div>
   );
 }
