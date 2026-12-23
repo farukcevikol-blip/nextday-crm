@@ -202,3 +202,43 @@ export function parseZoomRecordingEvent(body: Rec): ParsedRecording[] {
   }
   return out;
 }
+
+/** Real-time call events: the lead is made while the phone is still ringing. */
+export const ZOOM_RING_EVENTS = new Set(["phone.callee_ringing", "phone.callee_answered"]);
+
+export interface ParsedRing {
+  event: "ringing" | "answered";
+  callId: string | null;
+  callerNumber: string | null;
+  /** True when the call came through the NextDay New queue (ext 808). */
+  ndcNew: boolean;
+  agentExtId: string | null;
+  agentName: string | null;
+}
+
+/**
+ * Reads phone.callee_ringing / phone.callee_answered. A queue call reaches the agent
+ * "forwarded by" the call queue, so the queue's extension or name is looked for in
+ * forwarded_by, redirect_forwarded_by and callee.
+ */
+export function parseZoomRingEvent(body: Rec): ParsedRing | null {
+  const ev = String(body.event ?? "");
+  if (!ZOOM_RING_EVENTS.has(ev)) return null;
+  const o = ((body.payload as Rec | undefined)?.object ?? {}) as Rec;
+  const caller = (o.caller ?? {}) as Rec;
+  const callee = (o.callee ?? {}) as Rec;
+  const hops = [o.forwarded_by, o.redirect_forwarded_by, callee].filter((x): x is Rec => !!x && typeof x === "object");
+  const ndcNew = hops.some((h) => {
+    const ext = s2(h.extension_number);
+    const name = s2(h.name ?? h.display_name)?.toLowerCase() ?? null;
+    return (!!ext && NDC.queueExts.includes(ext)) || (!!name && NDC.queueNames.includes(name));
+  });
+  return {
+    event: ev.endsWith("answered") ? "answered" : "ringing",
+    callId: s2(o.call_id),
+    callerNumber: normalizePhone(s2(caller.phone_number) ?? s2(caller.extension_number)),
+    ndcNew,
+    agentExtId: s2(callee.user_id) ?? s2(callee.extension_id),
+    agentName: s2(callee.name) ?? s2(callee.display_name),
+  };
+}
