@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db";
 import { DateJump } from "@/components/DateJump";
 import { BookingMap, type MapPoint } from "@/components/BookingMap";
 import { geocodeBookings } from "@/lib/geocode";
+import { JobModal, type JobDetail } from "@/components/JobModal";
+import { formatPhone } from "@/lib/phone";
 import { frequencyWeeks, forecastDates } from "@/lib/recurring";
 import { addDays, dateToDay, dayToDate, isDate, label, minutesLabel, timeSlots, todayEastern, weekDays } from "@/lib/calendar";
 
@@ -73,6 +75,39 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
   const allTeams = [...withNone.filter((t) => busy.has(t.id)), ...withNone.filter((t) => !busy.has(t.id))];
   const teamOf = new Map(withNone.map((t) => [t.id, t]));
 
+  // Clicking a job opens its summary (JobModal).
+  const bookingIds = [...new Set(jobs.map((j) => j.bookingId))];
+  const full = new Map((await prisma.booking.findMany({
+    where: { id: { in: bookingIds } },
+    include: { customer: { select: { name: true, phone: true, email: true, tags: true } }, lead: { select: { name: true, phone: true, email: true } } },
+  })).map((b) => [b.id, b]));
+  const details: Record<string, JobDetail> = {};
+  for (const j of jobs) {
+    const b = full.get(j.bookingId);
+    if (!b) continue;
+    const who = b.customer ?? b.lead;
+    const time = `${minutesLabel(j.startMin)} – ${minutesLabel(j.startMin + j.durationMin)}`;
+    const date = label(j.day, { month: "long", day: "numeric", year: "numeric" });
+    details[j.id] = {
+      heading: `${date} / ${time} / ${j.title}`,
+      name: j.title,
+      address: [b.address, b.city, [b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null,
+      phone: who?.phone ? formatPhone(who.phone) : null,
+      email: who?.email ?? null,
+      tags: b.customer?.tags ?? [],
+      services: [b.package ?? b.serviceType, b.extraHours ? `+${Number(b.extraHours)} h` : null].filter(Boolean).join(" · ") || null,
+      staffNotes: b.notes,
+      customerNotes: b.customerNotes,
+      frequency: b.frequency,
+      date,
+      time,
+      team: teamOf.get(j.teamId)?.name ?? "Not assigned",
+      total: b.amount != null ? `$${Number(b.amount).toFixed(2)}` : null,
+      href: `/bookings/${b.id}`,
+      repeat: !!j.repeat,
+    };
+  }
+
   // Map layout: every job of the period as a pin, coloured by team.
   let points: MapPoint[] = [];
   let noAddress = 0;
@@ -125,6 +160,7 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
         </div>
       </div>
 
+      <JobModal details={details} />
       {allTeams.length === 0 ? (
         <div className="card">
           No teams yet. <a href="/teams">Add your cleaning teams</a> and they will show up here.
@@ -210,7 +246,7 @@ function JobBlock({ j, color }: { j: Job; color: string }) {
   const height = Math.max(1, j.durationMin / 30) * ROW - 3;
   const time = `${minutesLabel(j.startMin)} – ${minutesLabel(j.startMin + j.durationMin)}`;
   return (
-    <a href={j.href ?? "#"} className={`sched-job${j.repeat ? " repeat" : ""}`} style={{ height, background: `linear-gradient(${color}26, ${color}26), #fff`, borderLeft: `3px solid ${color}` }} title={`${j.title} · ${time}${j.repeat ? " · recurring" : ""}`}>
+    <a href={j.href ?? "#"} data-job={j.id} className={`sched-job${j.repeat ? " repeat" : ""}`} style={{ height, background: `linear-gradient(${color}26, ${color}26), #fff`, borderLeft: `3px solid ${color}` }} title={`${j.title} · ${time}${j.repeat ? " · recurring" : ""}`}>
       <strong>{j.repeat ? "↻ " : ""}{j.title}</strong>
       {time}
       {j.service && <div>{j.service}</div>}
@@ -274,7 +310,7 @@ function Chip({ j, t, compact, showTeam }: { j: Job; t?: TeamRow; compact?: bool
   const color = t?.color ?? "#98a2b3";
   const time = `${minutesLabel(j.startMin)} – ${minutesLabel(j.startMin + j.durationMin)}`;
   return (
-    <a href={j.href ?? "#"} className={`sched-chip${j.repeat ? " repeat" : ""}`} style={{ background: `${color}26`, borderLeft: `3px solid ${color}` }}
+    <a href={j.href ?? "#"} data-job={j.id} className={`sched-chip${j.repeat ? " repeat" : ""}`} style={{ background: `${color}26`, borderLeft: `3px solid ${color}` }}
       title={`${j.title} · ${time}${t ? ` · ${t.name}` : ""}${j.repeat ? " · recurring" : ""}`}>
       {compact ? `${shortTime(j.startMin)} ${j.title.split(/\s+/)[0]}` : <>{minutesLabel(j.startMin)} {j.repeat ? "↻ " : ""}{j.title}{showTeam && t ? <span className="muted-s"> · {t.name}</span> : null}</>}
     </a>
@@ -412,7 +448,7 @@ function DayRows({ teams, jobs }: GridProps) {
               )}
               {hours.map((h) => <div key={h} className="hday-line" style={{ left: x(h * 60) }} />)}
               {placed.map(({ j, lane }) => (
-                <a key={j.id} href={j.href ?? "#"} className={`sched-job hday-job${j.repeat ? " repeat" : ""}`}
+                <a key={j.id} href={j.href ?? "#"} data-job={j.id} className={`sched-job hday-job${j.repeat ? " repeat" : ""}`}
                   style={{ left: x(j.startMin) + 2, width: Math.max(40, (j.durationMin / 60) * HOUR_PX - 4), top: 7 + lane * 44, height: 40, background: `linear-gradient(${t.color}26, ${t.color}26), #fff`, borderLeft: `3px solid ${t.color}` }}
                   title={`${j.title} · ${minutesLabel(j.startMin)} – ${minutesLabel(j.startMin + j.durationMin)}`}>
                   <strong>{j.repeat ? "↻ " : ""}{j.title}</strong>
@@ -448,7 +484,7 @@ function DayNormal({ jobs, teamOf }: GridProps) {
         const t = teamOf.get(j.teamId);
         const color = t?.color ?? "#98a2b3";
         return (
-          <a key={j.id} href={j.href ?? "#"} className={`sched-job${j.repeat ? " repeat" : ""}`}
+          <a key={j.id} href={j.href ?? "#"} data-job={j.id} className={`sched-job${j.repeat ? " repeat" : ""}`}
             style={{ left: 90 + lane * laneW, width: laneW - 6, right: "auto", top: ((Math.max(j.startMin, FIRST) - FIRST) / 30) * ROW + 1, height: Math.max(1, j.durationMin / 30) * ROW - 3, background: `${color}26`, borderLeft: `3px solid ${color}` }}
             title={`${j.title} · ${t?.name ?? ""}`}>
             <strong>{j.repeat ? "↻ " : ""}{j.title}</strong>

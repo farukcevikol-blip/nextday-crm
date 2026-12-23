@@ -24,7 +24,7 @@ export function BookingMap({ points }: { points: MapPoint[] }) {
       const markers = points.map((p) =>
         L.marker([p.lat, p.lng], { icon: L.divIcon({ html: pin(p.color), className: "map-pin", iconSize: [28, 40], iconAnchor: [14, 39], popupAnchor: [0, -34] }), title: p.title })
           .bindPopup(
-            `<strong>${esc(p.title)}</strong><br>${esc(p.day)} · ${esc(p.time)}<br>${esc(p.team)}${p.service ? `<br>${esc(p.service)}` : ""}${p.href ? `<br><a href="${esc(p.href)}">Open booking</a>` : ""}`,
+            `<strong>${esc(p.title)}</strong><br>${esc(p.day)} · ${esc(p.time)}<br>${esc(p.team)}${p.service ? `<br>${esc(p.service)}` : ""}${p.href ? `<br><a href="${esc(p.href)}" data-job="${esc(p.id)}">Open booking</a>` : ""}`,
           )
           .addTo(map!),
       );
