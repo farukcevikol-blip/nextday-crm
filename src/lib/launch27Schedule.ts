@@ -108,6 +108,8 @@ export function scheduleFields(raw: Raw) {
     frequency: str(raw.frequency) || null,
     serviceType: str(raw.service_type) || null,
     package: service || null,
+    notes: str(raw.staff_notes).trim() || null, // Launch27 "Staff Notes"
+    customerNotes: str(raw.customer_notes).trim() || null,
   };
 }
 

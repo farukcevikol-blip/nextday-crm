@@ -90,6 +90,8 @@ export default async function SchedulerPage({ searchParams }: { searchParams: Pr
     const date = label(j.day, { month: "long", day: "numeric", year: "numeric" });
     details[j.id] = {
       heading: `${date} / ${time} / ${j.title}`,
+      day: label(j.day, { weekday: "long", month: "long", day: "numeric" }),
+      customerHref: b.customerId ? `/customers/${b.customerId}` : b.leadId ? `/leads/${b.leadId}` : null,
       name: j.title,
       address: [b.address, b.city, [b.state, b.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null,
       phone: who?.phone ? formatPhone(who.phone) : null,
