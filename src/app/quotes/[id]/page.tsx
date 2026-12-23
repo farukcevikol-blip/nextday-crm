@@ -33,7 +33,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     <>
       <h1>Quote · {q.lead.name ?? q.lead.phone ?? q.lead.email} · ${Number(q.price)}</h1>
       <p>
-        {q.service} · {q.frequency}
+        {q.service}{q.package ? ` · ${q.package}` : ""} · {q.frequency}
         {q.bedrooms != null && ` · ${q.bedrooms} bed`}
         {q.bathrooms != null && ` · ${q.bathrooms} bath`}
         {q.serviceDate && ` · ${formatDate(q.serviceDate)}`} · Agent: {q.agent?.name ?? "–"}
