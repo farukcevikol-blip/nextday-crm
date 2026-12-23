@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { scrubText } from "./scrub";
 import { parseLeadEmail, type InboundEmail } from "./emailLead";
+import { linkEarlierCalls } from "./earlierCalls";
 
 export type EmailIngestResult =
   | { ok: true; status: "created" | "updated"; leadId: string; booked?: boolean }
@@ -125,5 +126,10 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
     },
   });
   const booked = await linkRecentBooking(leadId);
+  try {
+    await linkEarlierCalls(leadId); // agents may have called this customer before the email reached us
+  } catch {
+    // never lose the email because of this
+  }
   return { ok: true, status: existing ? "updated" : "created", leadId, booked };
 }
