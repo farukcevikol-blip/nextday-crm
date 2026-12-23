@@ -69,6 +69,12 @@ export function Nav({ isAdmin = false }: { isAdmin?: boolean }) {
           Users
         </a>
       )}
+      {isAdmin && (
+        <a href="/settings/email-leads" className={path.startsWith("/settings/email-leads") ? "active" : ""}>
+          {icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>)}
+          Email leads
+        </a>
+      )}
       <a href="/settings/quickbooks" className={path.startsWith("/settings/quickbooks") ? "active" : ""}>
         {icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></>)}
         QuickBooks
