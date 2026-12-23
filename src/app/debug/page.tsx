@@ -1,3 +1,4 @@
+import { markExistingCustomerLeadsAll } from "@/lib/existingLeads";
 import { linkEarlierCallsAll } from "@/lib/earlierCalls";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -113,6 +114,12 @@ async function linkBookedLeads() {
   redirect(`/debug?done=${encodeURIComponent(`Checked ${r.checked} leads: ${r.linked} were booked in Launch27 → now Booked`)}`);
 }
 
+async function markExisting() {
+  "use server";
+  const r = await markExistingCustomerLeadsAll();
+  redirect(`/debug?done=${encodeURIComponent(`Checked ${r.bookings} existing-customer bookings: ${r.leads} leads → Booked, source Existing`)}`);
+}
+
 async function linkCalls() {
   "use server";
   const r = await linkEarlierCallsAll();
@@ -158,6 +165,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={recheckRepeats}><button type="submit">Re-check Launch27 bookings (repeat visits, date changes)</button></form>
         <form action={repairBackfill}><button type="submit">Fix Dec 22 Launch27 read (booked dates, new vs existing)</button></form>
         <form action={linkBookedLeads}><button type="submit">Mark leads booked in Launch27 as Booked</button></form>
+        <form action={markExisting}><button type="submit">Mark leads of existing customers who booked (last 30 days)</button></form>
         <form action={linkCalls}><button type="submit">Put earlier Zoom calls on leads (last 3 weeks)</button></form>
         <form action={scheduleSinceDec14}><button type="submit">Re-read Launch27 bookings since Dec 14 (prices, times)</button></form>
       </div>

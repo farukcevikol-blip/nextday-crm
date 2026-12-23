@@ -3,6 +3,7 @@ import { normalizeLaunch27Body, parseLaunch27Event } from "./launch27";
 import { normalizeName } from "./phone";
 import { findAgentByName } from "./ingest";
 import { COMPANY_NUMBERS } from "./existingBookings";
+import { markExistingCustomerLead } from "./existingLeads";
 
 /** Marks bookings this sync created (existing customers; no lead behind them). */
 export const L27_SYNC = "launch27";
@@ -190,6 +191,11 @@ export async function syncLaunch27Booking(rawBody: unknown, opts: { updateOnly?:
       ...(madeAt(raw) ? { createdAt: madeAt(raw)! } : {}),
     },
   });
+  try {
+    await markExistingCustomerLead({ phone: e.customer_phone, email: e.customer_email }, madeAt(raw) ?? new Date());
+  } catch (err) {
+    console.error("existing customer lead", err);
+  }
   return "created";
 }
 
