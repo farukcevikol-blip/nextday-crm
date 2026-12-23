@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { normalizeInboundEmail } from "@/lib/emailLead";
 import { ingestLeadEmail } from "@/lib/emailIngest";
 import { logWebhookEvent } from "@/lib/ingest";
+import { verifyGoogleIdentity } from "@/lib/googleIdentity";
 
 function sameSecret(a: string | null, b: string) {
   if (!a) return false;
@@ -19,7 +20,11 @@ export async function POST(req: Request) {
   const secret = process.env.EMAIL_WEBHOOK_SECRET || process.env.LAUNCH27_WEBHOOK_SECRET;
   if (!secret) return NextResponse.json({ error: "not configured" }, { status: 500 });
   const given = req.headers.get("x-webhook-secret") ?? new URL(req.url).searchParams.get("secret");
-  if (!sameSecret(given, secret)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  // Google Apps Script in the info@ Gmail account signs in with a Google identity token instead of the secret.
+  const bearer = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (!sameSecret(given, secret) && !(bearer && (await verifyGoogleIdentity(bearer)))) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
 
   const type = req.headers.get("content-type") ?? "";
   let raw: Record<string, unknown> = {};

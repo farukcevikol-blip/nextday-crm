@@ -1,13 +1,12 @@
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
-import { gmailLeadScript } from "@/lib/gmailScript";
+import { GMAIL_SCRIPT_MANIFEST, gmailLeadScript } from "@/lib/gmailScript";
 import { CopyBox } from "@/components/CopyBox";
 
 export const dynamic = "force-dynamic";
 
 /** Admin: set up lead emails from info@ → CRM without Zapier (Google Apps Script in the Gmail account). */
 export default async function EmailLeadsSetup() {
-  const secret = process.env.EMAIL_WEBHOOK_SECRET || process.env.LAUNCH27_WEBHOOK_SECRET;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "nextday-crm.vercel.app";
   const url = `https://${host}/api/webhooks/email`;
@@ -22,14 +21,17 @@ export default async function EmailLeadsSetup() {
       <div className="card" style={{ maxWidth: 900 }}>
         <h3 style={{ marginTop: 0 }}>Setup (one time, 3 minutes)</h3>
         <ol style={{ lineHeight: 1.8, paddingLeft: 20 }}>
-          <li>Press <strong>Copy script</strong> below.</li>
           <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer">script.google.com</a> signed in as <strong>info@nextdaycleaning.com</strong>. A new project opens.</li>
-          <li>Delete what is in the editor, paste the script, press 💾 Save.</li>
-          <li>At the top choose <strong>setup</strong> and press <strong>▶ Run</strong>. Google asks for permission: Review permissions → choose info@ → Advanced → Go to project → Allow.</li>
+          <li>Delete what is in the editor (Code.gs) and paste <strong>script</strong> below.</li>
+          <li>Project Settings ⚙️ → tick <strong>Show &quot;appsscript.json&quot; manifest file</strong>. Open appsscript.json and replace it with <strong>manifest</strong> below. Save.</li>
+          <li>Choose <strong>setup</strong> at the top and press <strong>▶ Run</strong>. Allow access (Advanced → Go to project → Allow).</li>
           <li>Done. New lead emails appear in Leads within 5 minutes. The leads of the last 10 days are sent right away.</li>
         </ol>
-        {secret ? <CopyBox text={gmailLeadScript(url, secret)} label="Copy script" /> : <p style={{ color: "var(--danger)" }}>Webhook secret is not set in Vercel.</p>}
-        <p className="muted-s">The script contains the CRM&apos;s secret key. Only paste it into the info@ Google account.</p>
+        <h4>Script (Code.gs)</h4>
+        <CopyBox text={gmailLeadScript(url)} label="Copy script" />
+        <h4>Manifest (appsscript.json)</h4>
+        <CopyBox text={GMAIL_SCRIPT_MANIFEST} label="Copy manifest" />
+        <p className="muted-s">No password or key in the script: the CRM only accepts emails from the info@ Google account.</p>
       </div>
       <h2>Last emails received</h2>
       {last.length === 0 ? <div className="card empty">None yet.</div> : (
