@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 const time = (d: Date) =>
   d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export default async function MissedCallsPage({ searchParams }: { searchParams: Promise<{ days?: string; day?: string; from?: string; to?: string }> }) {
+export default async function MissedCallsPage({ searchParams }: { searchParams: Promise<{ days?: string; day?: string; from?: string; to?: string; booked?: string }> }) {
   const sp = await searchParams;
   const day = isDate(sp.day) ? sp.day : undefined;
   const range = parseRange(day ? { from: day, to: day } : sp);
@@ -19,7 +19,15 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
   const calls = await prisma.call.findMany({ where: { startedAt: { gte: since } } });
   const missed = missedCalls(calls).filter((m) => m.startedAt >= since && m.startedAt < until);
   const leadIds = [...new Set(missed.map((m) => m.leadId).filter((x): x is string => !!x))];
-  const leads = new Map((await prisma.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, name: true } })).map((l) => [l.id, l.name]));
+  const leads = new Map((await prisma.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, name: true, status: true, bookedAt: true, agent: { select: { name: true } } } })).map((l) => [l.id, l]));
+  const isBooked = (id: string | null) => {
+    const l = id ? leads.get(id) : undefined;
+    return !!l && (l.status === "BOOKED" || l.status === "RECURRING");
+  };
+  const bookedLeads = new Set(missed.filter((m) => isBooked(m.leadId)).map((m) => m.leadId));
+  const callerLeads = new Set(missed.map((m) => m.leadId ?? m.fromNumber ?? m.key));
+  const onlyBooked = sp.booked === "1";
+  const shown = onlyBooked ? missed.filter((m) => isBooked(m.leadId)) : missed;
   const agentIds = [...new Set(missed.map((m) => m.calledBackBy).filter((x): x is string => !!x))];
   const agents = new Map((await prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
   const backIds = missed.map((m) => m.calledBackCallId).filter((x): x is string => !!x);
@@ -41,8 +49,15 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
       </div>
       <p className="muted-s">
         Calls to the NextDay New line that no agent answered: <strong>{missed.length}</strong>, not called back yet: <strong style={{ color: open ? "var(--danger)" : undefined }}>{open}</strong>.
+        {" "}Callers who booked: <strong style={{ color: "var(--brand)" }}>{bookedLeads.size}</strong> of {callerLeads.size}.
+        {" "}
+        {onlyBooked ? (
+          <a href={`/calls/missed?${day ? `day=${day}` : qs}`}>Show all</a>
+        ) : (
+          <a href={`/calls/missed?${day ? `day=${day}` : qs}&booked=1`}>Show only booked</a>
+        )}
       </p>
-      {missed.length === 0 ? (
+      {shown.length === 0 ? (
         <p className="muted-s">No missed calls.</p>
       ) : (
         <table>
@@ -51,17 +66,26 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
               <th style={{ textAlign: "left" }}>Time</th>
               <th style={{ textAlign: "left" }}>Caller</th>
               <th style={{ textAlign: "left" }}>Lead</th>
+              <th style={{ textAlign: "left" }}>Booked?</th>
               <th style={{ textAlign: "left" }}>Called back?</th>
               <th style={{ textAlign: "left" }}>Called back by</th>
               <th style={{ textAlign: "left" }}>Call back recording</th>
             </tr>
           </thead>
           <tbody>
-            {missed.map((m) => (
+            {shown.map((m) => (
               <tr key={m.key}>
                 <td style={{ whiteSpace: "nowrap" }}>{time(m.startedAt)}</td>
                 <td>{m.fromNumber ? <a href={`tel:${m.fromNumber}`}>{formatPhone(m.fromNumber)}</a> : "Unknown"}</td>
-                <td>{m.leadId ? <a href={`/leads/${m.leadId}/texts`}>{leads.get(m.leadId) || "Lead"}</a> : "–"}</td>
+                <td>{m.leadId ? <a href={`/leads/${m.leadId}/texts`}>{leads.get(m.leadId)?.name || "Lead"}</a> : "–"}</td>
+                <td>
+                  {isBooked(m.leadId) ? (
+                    <span style={{ color: "var(--brand)", fontWeight: 600 }}>
+                      ✓ Booked{leads.get(m.leadId!)?.bookedAt ? ` ${time(leads.get(m.leadId!)!.bookedAt!).split(",")[0]}` : ""}
+                      {leads.get(m.leadId!)?.agent?.name ? <span className="muted-s" style={{ fontWeight: 400 }}> · {leads.get(m.leadId!)!.agent!.name}</span> : null}
+                    </span>
+                  ) : "–"}
+                </td>
                 <td>{m.calledBackAt ? <span style={{ color: "var(--brand)" }}>✓ {time(m.calledBackAt)}</span> : <strong style={{ color: "var(--danger)" }}>Not yet</strong>}</td>
                 <td>{m.calledBackAt ? (m.calledBackBy ? agents.get(m.calledBackBy) ?? "–" : "Unknown") : "–"}</td>
                 <td>
