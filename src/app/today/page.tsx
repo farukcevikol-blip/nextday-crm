@@ -1,3 +1,4 @@
+import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import type { LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -32,16 +33,18 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const agentId = agents.some((a) => a.id === sp.agent) ? sp.agent : undefined;
   const mine = agentId ? { agentId } : {};
 
+  // Leads hidden by "start Leads fresh" are not on the lists.
+  const reset = await leadsSince();
   const [openLeads, newLeads, calls] = await Promise.all([
     prisma.lead.findMany({
-      where: { status: { in: OPEN }, createdAt: { gte: easternMidnight(addDays(today, -FOLLOW_UP_DAYS)), lt: start }, ...mine },
+      where: { status: { in: OPEN }, createdAt: { gte: laterOf(easternMidnight(addDays(today, -FOLLOW_UP_DAYS)), reset), lt: start }, ...mine },
       include: {
         agent: { select: { name: true } },
         calls: { orderBy: { startedAt: "desc" }, take: 1, select: { startedAt: true } },
         messages: { where: { direction: "out" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
       },
     }),
-    prisma.lead.findMany({ where: { createdAt: { gte: start }, status: { notIn: NOT_LEAD_STATUSES }, ...mine }, orderBy: { createdAt: "desc" }, include: { agent: { select: { name: true } } } }),
+    prisma.lead.findMany({ where: { createdAt: { gte: laterOf(start, reset) }, status: { notIn: NOT_LEAD_STATUSES }, ...mine }, orderBy: { createdAt: "desc" }, include: { agent: { select: { name: true } } } }),
     prisma.call.findMany({ where: { startedAt: { gte: start } } }),
   ]);
 

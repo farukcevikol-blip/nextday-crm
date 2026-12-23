@@ -1,4 +1,5 @@
 "use server";
+import { reviveLead } from "./leadReset";
 import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -87,6 +88,7 @@ export async function createQuote(form: FormData) {
   if (!lead) {
     lead = await prisma.lead.create({ data: { name, phone, email, source, agentId } });
   }
+  await reviveLead(lead.id);
   // Fill in contact details, but never steal a phone/email that belongs to another lead.
   const phoneFree = phone && !(await prisma.lead.findFirst({ where: { phone, NOT: { id: lead.id } } }));
   const emailFree = email && !(await prisma.lead.findFirst({ where: { email, NOT: { id: lead.id } } }));
@@ -147,7 +149,10 @@ export async function acceptQuote(form: FormData) {
   const token = String(form.get("token") ?? "");
   const q = await prisma.quote.findUnique({ where: { token } });
   if (!q) redirect("/q/invalid");
-  if (!q.acceptedAt) await prisma.quote.update({ where: { id: q.id }, data: { acceptedAt: new Date() } });
+  if (!q.acceptedAt) {
+    await prisma.quote.update({ where: { id: q.id }, data: { acceptedAt: new Date() } });
+    await reviveLead(q.leadId);
+  }
   revalidatePath("/quotes");
   redirect(`/q/${token}?accepted=1`);
 }

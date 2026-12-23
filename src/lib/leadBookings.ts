@@ -1,3 +1,4 @@
+import { reviveLead } from "./leadReset";
 import { prisma } from "./db";
 
 /** Launch27 is_new_customer of a booking, from its logged booking_created record (null = unknown). */
@@ -38,6 +39,7 @@ export async function linkLaunch27Booking(leadId: string): Promise<boolean> {
   if (!booking) return false;
   // An existing Launch27 customer booking again is not this lead's new booking.
   if (booking.launch27Id && (await launch27NewCustomer(booking.launch27Id)) === false) return false;
+  await reviveLead(lead.id, booking.createdAt);
   await prisma.booking.update({ where: { id: booking.id }, data: { leadId: lead.id, agentId: booking.agentId ?? lead.agentId } });
   await prisma.lead.update({
     where: { id: lead.id },

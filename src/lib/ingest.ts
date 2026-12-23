@@ -1,3 +1,4 @@
+import { reviveLead } from "./leadReset";
 import { checkLeadSoon } from "./existingLeads";
 import { prisma } from "./db";
 import { requestRating } from "./ratingRequest";
@@ -15,12 +16,14 @@ async function upsertLead(input: {
   name?: string | null;
   source?: string | null;
   agentId?: string | null;
+  at?: Date; // the moment they got in touch: a new lead's date, and brings back a hidden lead
 }) {
   const existing =
     (input.phone && (await prisma.lead.findUnique({ where: { phone: input.phone } }))) ||
     (input.email && (await prisma.lead.findUnique({ where: { email: input.email } }))) ||
     null;
   if (existing) {
+    if (input.at) await reviveLead(existing.id, input.at);
     return prisma.lead.update({
       where: { id: existing.id },
       data: {
@@ -38,6 +41,7 @@ async function upsertLead(input: {
       email: input.email,
       source: input.source ? mapSource(input.source) : "OTHER",
       agentId: input.agentId ?? null,
+      ...(input.at ? { createdAt: input.at } : {}),
     },
   });
   // Already a Launch27 customer? Then not a new lead (checked right after the webhook answers).
@@ -83,7 +87,7 @@ export async function logWebhookEvent(source: string, event: string | null, body
  */
 export async function ingestZoomRing(r: ParsedRing) {
   if (!r.ndcNew || !r.callerNumber) return null;
-  let lead = await upsertLead({ phone: r.callerNumber, email: null });
+  let lead = await upsertLead({ phone: r.callerNumber, email: null, at: new Date() });
   if (r.event === "answered") {
     const agent = await findZoomAgent(r);
     if (agent && (!lead.agentId || lead.status === "NEW")) lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
@@ -105,7 +109,9 @@ export async function ingestZoomCall(call: ParsedCall) {
   // so calls to existing customers never create leads.
   let lead = call.customerNumber ? await prisma.lead.findUnique({ where: { phone: call.customerNumber } }) : null;
   if (call.scope === "ndc_outbound" && !lead) return null;
-  if (!lead && call.customerNumber) lead = await upsertLead({ phone: call.customerNumber, email: null });
+  // The customer called (again): a lead hidden by "start Leads fresh" comes back.
+  if (lead && call.direction === "inbound" && (await reviveLead(lead.id, call.startedAt))) lead = await prisma.lead.findUnique({ where: { id: lead.id } });
+  if (!lead && call.customerNumber) lead = await upsertLead({ phone: call.customerNumber, email: null, at: call.startedAt });
   const agent = await findZoomAgent(call);
   // Only an answered (or outbound talked) leg assigns the lead to an agent.
   // A NEW lead's agent can still be corrected by a later answered leg.
@@ -182,7 +188,8 @@ export async function ingestZoomRecording(r: ParsedRecording) {
   });
 }
 
-export async function ingestLaunch27Event(e: Launch27Event) {
+/** `madeAt`: when the booking was made in Launch27, if known. */
+export async function ingestLaunch27Event(e: Launch27Event, madeAt?: Date) {
   const agent = e.created_by
     ? ((await prisma.agent.findUnique({ where: { launch27Name: e.created_by } })) ??
       (await findAgentByName(e.created_by)))
@@ -201,6 +208,7 @@ export async function ingestLaunch27Event(e: Launch27Event) {
     name: e.customer_name,
     source: e.source,
     agentId: agent?.id,
+    at: e.event === "quote_created" ? new Date() : undefined,
   });
   if (known && e.source && known.source === "OTHER") {
     await prisma.lead.update({ where: { id: lead.id }, data: { source: mapSource(e.source) } });
@@ -269,6 +277,8 @@ export async function ingestLaunch27Event(e: Launch27Event) {
           agentId: agent?.id ?? lead.agentId ?? known?.agentId ?? null,
         },
       });
+      // A lead hidden by "start Leads fresh" who books now is a new lead that booked.
+      await reviveLead(lead.id, madeAt);
       // Booking stops the follow-up sequence (Phase 2 reads lead.status).
       await prisma.lead.update({
         where: { id: lead.id },

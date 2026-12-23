@@ -138,6 +138,14 @@ async function linkCalls() {
   redirect(`/debug?done=${encodeURIComponent(`Earlier Zoom calls put on ${r.leads} leads (${r.calls} calls)`)}`);
 }
 
+/** Show the leads hidden by "start Leads fresh" again, or hide them again. */
+async function toggleLeadReset() {
+  "use server";
+  const r = await prisma.leadReset.findUnique({ where: { id: "default" } });
+  if (r) await prisma.leadReset.update({ where: { id: "default" }, data: { active: !r.active } });
+  redirect(`/debug?done=${encodeURIComponent(!r ? "No Leads start date is set" : r.active ? "Old leads are shown again" : "Old leads are hidden again")}`);
+}
+
 async function scheduleToday() {
   "use server";
   const r = await backfillLaunch27Schedule(easternMidnight(todayEastern()));
@@ -148,6 +156,7 @@ export const maxDuration = 300;
 
 export default async function DebugPage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
   const { done } = await searchParams;
+  const leadReset = await prisma.leadReset.findUnique({ where: { id: "default" } });
   const events = await prisma.webhookEvent.findMany({ orderBy: { createdAt: "desc" }, take: 40 });
   const zoom = events.filter((e) => e.source === "zoom").flatMap(rows);
   const l27 = await prisma.webhookEvent.findMany({ where: { source: "launch27" }, orderBy: { createdAt: "desc" }, take: 20 });
@@ -180,6 +189,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={recheckExisting}><button type="submit">Re-check Existing customer leads (fix wrong ones)</button></form>
         <form action={checkExisting}><button type="submit">Check all lead numbers in Launch27 (existing customers)</button></form>
         <form action={markExisting}><button type="submit">Mark leads of existing customers who booked (last 30 days)</button></form>
+        <form action={toggleLeadReset}><button type="submit">{leadReset?.active ? "Show old leads again" : "Hide old leads (start fresh)"}</button></form>
         <form action={linkCalls}><button type="submit">Put earlier Zoom calls on leads (last 3 weeks)</button></form>
         <form action={scheduleSinceDec14}><button type="submit">Re-read Launch27 bookings since Dec 14 (prices, times)</button></form>
       </div>

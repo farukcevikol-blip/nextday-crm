@@ -1,3 +1,4 @@
+import { reviveLead } from "@/lib/leadReset";
 import { prisma } from "@/lib/db";
 import { normalizePhone } from "@/lib/phone";
 import { validTwilioSignature } from "@/lib/twilioSignature";
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
     data: { leadId: lead?.id ?? null, customerId: customer?.id ?? null, channel: "sms", direction: "in", to: params.To ?? "", body, status: "received", providerId: params.MessageSid },
   });
   const stop = STOP.test(body), start = START.test(body);
+  if (lead && !stop) await reviveLead(lead.id);
   if (lead && (stop || (start && lead.smsOptOut))) await prisma.lead.update({ where: { id: lead.id }, data: { smsOptOut: stop } });
   if (customer && (stop || (start && customer.smsOptOut))) await prisma.customer.update({ where: { id: customer.id }, data: { smsOptOut: stop } });
   return twiml();

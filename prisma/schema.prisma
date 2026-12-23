@@ -104,9 +104,17 @@ model Lead {
   existingCheckedAt DateTime? // when the phone/email was checked against Launch27
   statusBeforeExisting LeadStatus? // status / source before it was marked Existing customer (to undo)
   sourceBeforeExisting LeadSource?
+  firstCreatedAt  DateTime? // original createdAt of a lead that came back after "start Leads fresh"
 
   @@index([status])
   @@index([agentId])
+}
+
+/// "Start Leads fresh" (one row, id "default"): leads created before `since` are hidden while active.
+model LeadReset {
+  id     String   @id @default("default")
+  since  DateTime
+  active Boolean  @default(true)
 }
 
 model Call {
