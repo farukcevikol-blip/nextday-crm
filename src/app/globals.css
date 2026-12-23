@@ -18,7 +18,7 @@ a:hover { text-decoration: underline; }
 
 /* Shell */
 .shell { display: flex; min-height: 100vh; }
-.sidebar { width: 240px; flex: none; background: var(--card); border-right: 1px solid var(--line); padding: 20px 14px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
+.sidebar { width: 240px; flex: none; background: var(--card); border-right: 1px solid var(--line); padding: 20px 14px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; overflow-y: auto; }
 .logo { display: block; padding: 4px 8px 18px; }
 .logo img { width: 150px; height: auto; display: block; }
 .logo small { display: block; color: var(--muted); font-size: 12px; margin: 4px 0 0 2px; letter-spacing: .08em; text-transform: uppercase; }
