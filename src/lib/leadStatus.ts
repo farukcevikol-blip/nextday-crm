@@ -11,7 +11,11 @@ export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
   { value: "RECURRING", label: "Recurring" },
   { value: "LOST", label: "Lost" },
   { value: "SPAM", label: "Spam" },
+  { value: "EXISTING_CUSTOMER", label: "Existing customer" },
 ];
+
+/** Not new leads: left out of lead lists (unless picked), counts and conversion. */
+export const NOT_LEAD_STATUSES: LeadStatus[] = ["SPAM", "EXISTING_CUSTOMER"];
 
 export const statusLabel = (s: LeadStatus) =>
   LEAD_STATUSES.find((x) => x.value === s)?.label ?? (s === "FOLLOW_UP" || s === "NURTURE" ? "1st Follow up" : s);

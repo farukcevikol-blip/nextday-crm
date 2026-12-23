@@ -29,6 +29,7 @@ enum LeadStatus {
   LOST
   NURTURE // legacy, not offered in the UI
   SPAM // not a real customer (robocall, wrong number, sales call): left out of counts
+  EXISTING_CUSTOMER // already a Launch27 customer before this lead: not a new lead, left out of counts
 }
 
 enum BookingStatus {
@@ -100,6 +101,7 @@ model Lead {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   bookedAt        DateTime?
+  existingCheckedAt DateTime? // when the phone/email was checked against Launch27
 
   @@index([status])
   @@index([agentId])

@@ -1,4 +1,5 @@
 import { launch27ApiConfigured, syncLaunch27FromApi } from "@/lib/launch27Api";
+import { checkLeadsAgainstLaunch27 } from "@/lib/existingLeads";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -11,7 +12,10 @@ export async function GET(req: Request) {
   if (secret ? auth !== `Bearer ${secret}` : !fromVercelCron) return new Response("Unauthorized", { status: 401 });
   if (!launch27ApiConfigured()) return Response.json({ ok: false, error: "LAUNCH27_EMAIL / LAUNCH27_PASSWORD not set" });
   try {
-    return Response.json({ ok: true, ...(await syncLaunch27FromApi({ deadlineMs: 240_000 })) });
+    const sync = await syncLaunch27FromApi({ deadlineMs: 200_000 });
+    // New leads: already a Launch27 customer? Then not a new lead.
+    const existing = await checkLeadsAgainstLaunch27({ deadlineMs: 40_000, limit: 60 }).catch((e) => ({ error: String(e) }));
+    return Response.json({ ok: true, ...sync, existing });
   } catch (e) {
     return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) });
   }

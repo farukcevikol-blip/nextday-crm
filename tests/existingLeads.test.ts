@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { bookedBefore, launch27PhoneQuery } from "../src/lib/launch27Api";
+
+describe("launch27PhoneQuery", () => {
+  it("formats E.164 like Launch27 shows it", () => {
+    expect(launch27PhoneQuery("+17032269171")).toBe("(703) 226-9171");
+    expect(launch27PhoneQuery("7032269171")).toBe("(703) 226-9171");
+    expect(launch27PhoneQuery("+44123")).toBeNull();
+    expect(launch27PhoneQuery(null)).toBeNull();
+  });
+});
+
+describe("bookedBefore", () => {
+  const lead = new Date("2026-12-23T17:00:00Z");
+  it("a booking made days before the lead = existing customer", () => {
+    expect(bookedBefore([{ created_at: "2026-12-08T15:00:00Z" }], lead)).toBe(true);
+  });
+  it("a booking made during or after the call = new customer", () => {
+    expect(bookedBefore([{ created_at: "2026-12-23T17:20:00Z" }], lead)).toBe(false);
+    expect(bookedBefore([{ created_at: "2026-12-23T08:00:00Z" }], lead)).toBe(false);
+    expect(bookedBefore([], lead)).toBe(false);
+  });
+});
