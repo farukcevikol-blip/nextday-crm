@@ -310,3 +310,14 @@ h2 .count { background: #f2f4f7; color: #344054; border-radius: 999px; padding: 
 .stat-link { color: inherit; }
 .stat-link:hover { text-decoration: none; border-color: var(--brand); }
 tr.row-done td { color: var(--muted); }
+
+/* Campaign type cards (Promotions) */
+.type-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.type-card { display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; color: var(--text); }
+.type-card:hover { text-decoration: none; border-color: var(--brand); }
+.type-card.active { border-color: var(--brand); outline: 2px solid var(--brand-soft); }
+.type-card svg { width: 34px; height: 34px; color: var(--brand); margin-bottom: 4px; }
+.type-card strong { font-size: 17px; }
+.type-card span { color: var(--muted); }
+.type-card .type-n { font-size: 13px; margin-bottom: 10px; }
+.type-card .type-btn { align-self: flex-start; margin-top: auto; background: var(--brand); color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 600; }
