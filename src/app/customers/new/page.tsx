@@ -5,7 +5,7 @@ export default async function NewCustomer({ searchParams }: { searchParams: Prom
   return (
     <>
       <h1>Add customer</h1>
-      {sp.msg && <p style={{ color: "#b42318" }}>⚠️ {sp.msg}</p>}
+      {sp.msg && <p style={{ color: "var(--danger)" }}>⚠️ {sp.msg}</p>}
       <CustomerForm />
     </>
   );

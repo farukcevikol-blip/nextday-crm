@@ -40,7 +40,7 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
         <RangeForm action="/calls/missed" from={range.from} to={range.to} />
       </div>
       <p className="muted-s">
-        Calls to the NextDay New line that no agent answered: <strong>{missed.length}</strong>, not called back yet: <strong style={{ color: open ? "#c62828" : undefined }}>{open}</strong>.
+        Calls to the NextDay New line that no agent answered: <strong>{missed.length}</strong>, not called back yet: <strong style={{ color: open ? "var(--danger)" : undefined }}>{open}</strong>.
       </p>
       {missed.length === 0 ? (
         <p className="muted-s">No missed calls.</p>
@@ -62,7 +62,7 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
                 <td style={{ whiteSpace: "nowrap" }}>{time(m.startedAt)}</td>
                 <td>{m.fromNumber ? <a href={`tel:${m.fromNumber}`}>{formatPhone(m.fromNumber)}</a> : "Unknown"}</td>
                 <td>{m.leadId ? <a href={`/leads/${m.leadId}/texts`}>{leads.get(m.leadId) || "Lead"}</a> : "–"}</td>
-                <td>{m.calledBackAt ? <span style={{ color: "#00a758" }}>✓ {time(m.calledBackAt)}</span> : <strong style={{ color: "#c62828" }}>Not yet</strong>}</td>
+                <td>{m.calledBackAt ? <span style={{ color: "var(--brand)" }}>✓ {time(m.calledBackAt)}</span> : <strong style={{ color: "var(--danger)" }}>Not yet</strong>}</td>
                 <td>{m.calledBackAt ? (m.calledBackBy ? agents.get(m.calledBackBy) ?? "–" : "Unknown") : "–"}</td>
                 <td>
                   {m.calledBackCallId && recBy.get(m.calledBackCallId) ? (

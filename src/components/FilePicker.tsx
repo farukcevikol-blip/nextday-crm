@@ -45,7 +45,7 @@ export function FilePicker() {
       </div>
       {busy && <div style={{ fontSize: 13 }}>Preparing files…</div>}
       {picked.length > 0 && (
-        <div style={{ fontSize: 13, marginTop: 6, color: total > MAX_UPLOAD_BYTES ? "#b42318" : "#344054" }}>
+        <div style={{ fontSize: 13, marginTop: 6, color: total > MAX_UPLOAD_BYTES ? "var(--danger)" : "#344054" }}>
           {picked.map((f) => `${f.name} (${formatSize(f.size)})`).join(", ")}
           {total > MAX_UPLOAD_BYTES && " · too big, remove some files"}
         </div>

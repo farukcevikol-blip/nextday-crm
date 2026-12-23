@@ -30,7 +30,7 @@ export default async function LeadTexts({ params, searchParams }: { params: Prom
         {formatPhone(lead.phone)}
         {lead.agent && ` · Agent: ${lead.agent.name}`}
         {customer && <> · <a href={`/customers/${customer.id}`}>Customer page</a></>}
-        {lead.smsOptOut && <strong style={{ color: "#b42318" }}> · Customer replied STOP (opted out)</strong>}
+        {lead.smsOptOut && <strong style={{ color: "var(--danger)" }}> · Customer replied STOP (opted out)</strong>}
       </p>
       {!smsConfigured() && (
         <p className="card" style={{ background: "#fffaeb", borderColor: "#fedf89", maxWidth: 720 }}>
@@ -60,7 +60,7 @@ export default async function LeadTexts({ params, searchParams }: { params: Prom
         })}
       </div>
 
-      {sp.error && <p style={{ color: "#b42318", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
+      {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ Not sent: {sp.error}</p>}
       <form action={sendLeadText} className="card chat-form">
         <input type="hidden" name="leadId" value={lead.id} />
         <textarea name="body" rows={3} maxLength={1000} placeholder={lead.phone ? "Type a text message…" : "No phone number"} disabled={!lead.phone || lead.smsOptOut} required />

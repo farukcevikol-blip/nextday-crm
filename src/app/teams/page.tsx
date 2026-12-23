@@ -6,7 +6,7 @@ import { formatPhone, normalizePhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
 
-const COLORS = ["#00a758", "#2e90fa", "#f79009", "#9e77ed", "#ee46bc", "#15b79e", "#f04438", "#667085"];
+const COLORS = ["var(--brand)", "#2e90fa", "#f79009", "#9e77ed", "#ee46bc", "#15b79e", "#f04438", "#667085"];
 const val = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 
 async function guard(fn: () => Promise<unknown>) {

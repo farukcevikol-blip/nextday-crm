@@ -31,7 +31,7 @@ export default async function RatePage({ params, searchParams }: { params: Promi
               {(b.rating ?? 0) >= 4 && review ? (
                 <>
                   <p>Would you share it on Google? It helps a small local business like ours a lot.</p>
-                  <a href={review} style={{ display: "block", textAlign: "center", padding: 14, background: "#00a758", color: "#fff", borderRadius: 10, textDecoration: "none", fontWeight: 700 }}>Leave a Google review</a>
+                  <a href={review} style={{ display: "block", textAlign: "center", padding: 14, background: "var(--brand)", color: "#fff", borderRadius: 10, textDecoration: "none", fontWeight: 700 }}>Leave a Google review</a>
                 </>
               ) : (b.rating ?? 0) <= 3 ? (
                 <p>We are sorry it wasn't perfect. Our office will reach out to make it right. You can also call us at {COMPANY.phone}.</p>
@@ -44,7 +44,7 @@ export default async function RatePage({ params, searchParams }: { params: Promi
               <input type="hidden" name="token" value={token} />
               <h2 style={{ marginTop: 0 }}>How was your cleaning{date ? ` on ${date}` : ""}?</h2>
               {b.team && <p style={{ color: "#666", marginTop: -6 }}>Team: {b.team.name}</p>}
-              {sp.error && <p style={{ color: "#b42318" }}>Please pick 1 to 5 stars.</p>}
+              {sp.error && <p style={{ color: "var(--danger)" }}>Please pick 1 to 5 stars.</p>}
               <div className="star-pick big" style={{ margin: "10px 0 16px" }}>
                 {[5, 4, 3, 2, 1].map((n) => (
                   <label key={n} title={`${n} star${n > 1 ? "s" : ""}`}>
@@ -53,7 +53,7 @@ export default async function RatePage({ params, searchParams }: { params: Promi
                 ))}
               </div>
               <textarea name="comment" rows={4} placeholder="Tell us more (optional)" style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 8, border: "1px solid #d0d5dd", font: "inherit" }} />
-              <button type="submit" style={{ width: "100%", marginTop: 12, padding: 14, fontSize: 17, fontWeight: 700, color: "#fff", background: "#00a758", border: 0, borderRadius: 10, cursor: "pointer" }}>
+              <button type="submit" style={{ width: "100%", marginTop: 12, padding: 14, fontSize: 17, fontWeight: 700, color: "#fff", background: "var(--brand)", border: 0, borderRadius: 10, cursor: "pointer" }}>
                 Send rating
               </button>
             </form>

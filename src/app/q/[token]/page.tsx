@@ -84,7 +84,7 @@ export default async function CustomerQuote({
               <input type="hidden" name="token" value={token} />
               <button
                 type="submit"
-                style={{ width: "100%", padding: 16, fontSize: 18, fontWeight: 700, color: "#fff", background: "#00a758", border: 0, borderRadius: 10, cursor: "pointer" }}
+                style={{ width: "100%", padding: 16, fontSize: 18, fontWeight: 700, color: "#fff", background: "var(--brand)", border: 0, borderRadius: 10, cursor: "pointer" }}
               >
                 Approve quote
               </button>

@@ -19,9 +19,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </a>
             <CreateMenu />
             <Suspense><Nav isAdmin={me?.role === "ADMIN"} /></Suspense>
-            <form method="post" action="/api/logout" className="logout">{me && <span className="muted-s" style={{ marginRight: 8 }}>{me.name}</span>}<button type="submit" className="link-btn">Sign out</button></form>
+            <form method="post" action="/api/logout" className="logout"><button type="submit" className="link-btn">Sign out</button></form>
           </aside>
-          <main className="content">{children}</main>
+          <div className="main">
+            {me && <header className="topbar">
+              <form action="/search" className="search-box" role="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                <input type="search" name="q" placeholder="Search name, phone, email or booking #" aria-label="Search" />
+              </form>
+              {me && <span className="topbar-user">{me.name}</span>}
+            </header>}
+            <main className="content">{children}</main>
+          </div>
         </div>
       </body>
     </html>

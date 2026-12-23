@@ -92,7 +92,7 @@ export default async function LinesPage({ searchParams }: { searchParams: Promis
       <form action={syncTexts} style={{ margin: "-8px 0 18px" }}>
         <button type="submit">Sync texts from Zoom (last 30 days)</button>{" "}
         <span className="muted-s">Fills texts sent from Zoom Phone. Also runs every night.</span>
-        {done && <div style={{ marginTop: 8, color: done.startsWith("Error") ? "#c62828" : "#027a48", fontWeight: 600 }}>{done}</div>}
+        {done && <div style={{ marginTop: 8, color: done.startsWith("Error") ? "var(--danger)" : "#027a48", fontWeight: 600 }}>{done}</div>}
       </form>
       <datalist id="companies">{companies.map((c) => <option key={c} value={c} />)}</datalist>
       {shown.length === 0 ? (

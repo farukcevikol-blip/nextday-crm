@@ -68,7 +68,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
             <div style={{ fontWeight: 600, marginBottom: 8 }}>Invoice (QuickBooks)</div>
             {sp.invoice === "sent" && <p className="ok-s">✓ Invoice emailed to the customer.</p>}
             {sp.invoice === "resent" && <p className="ok-s">✓ Invoice sent again.</p>}
-            {sp.invoiceError && <p style={{ color: "#b42318", fontSize: 13 }}>⚠️ {sp.invoiceError}</p>}
+            {sp.invoiceError && <p style={{ color: "var(--danger)", fontSize: 13 }}>⚠️ {sp.invoiceError}</p>}
             {b.qbInvoiceId ? (
               <>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
