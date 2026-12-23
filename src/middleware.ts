@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
+import { checkPassword } from "@/lib/passwords";
 import { OWNER_ID, SESSION_COOKIE, readSession, safeEqual } from "@/lib/session";
 
 // Every page needs a login: a user account (Users page) or the owner login from Vercel
@@ -21,9 +22,19 @@ async function whoIs(req: NextRequest): Promise<Who | null> {
     if (u && u.active && u.sessionVersion === s.version) return { id: u.id, name: u.name, role: u.role };
   }
   const [scheme, encoded] = (req.headers.get("authorization") ?? "").split(" ");
-  if (user && pass && scheme === "Basic" && encoded) {
-    const [u, ...rest] = atob(encoded).split(":");
-    if (safeEqual(u, user) && safeEqual(rest.join(":"), pass)) return { id: OWNER_ID, name: "Owner", role: "ADMIN" };
+  if (scheme === "Basic" && encoded) {
+    let u = "", pw = "";
+    try {
+      const [a, ...rest] = atob(encoded).split(":");
+      u = a.trim();
+      pw = rest.join(":");
+    } catch {
+      return null;
+    }
+    if (user && pass && safeEqual(u, user) && safeEqual(pw, pass)) return { id: OWNER_ID, name: "Owner", role: "ADMIN" };
+    // User accounts work here too (Safari sometimes shows its own sign-in box).
+    const acc = await prisma.user.findUnique({ where: { username: u.toLowerCase() } });
+    if (acc?.active && (await checkPassword(pw, acc.passwordHash))) return { id: acc.id, name: acc.name, role: acc.role };
   }
   return null;
 }
@@ -51,12 +62,15 @@ export async function middleware(req: NextRequest) {
   }
 
   // Page visits go to the login page; anything else (scripts, server actions) gets 401.
-  const wantsPage = req.method === "GET" && (req.headers.get("accept") ?? "").includes("text/html");
+  // Every GET outside /api is a page visit: Safari does not always say it accepts text/html.
+  const wantsPage = req.method === "GET" && (!path.startsWith("/api/") || (req.headers.get("accept") ?? "").includes("text/html"));
   if (wantsPage) {
     const url = new URL("/login", req.url);
     url.search = "";
     url.searchParams.set("next", path + req.nextUrl.search);
     return NextResponse.redirect(url);
   }
-  return new NextResponse("Login required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="CRM"' } });
+  // No WWW-Authenticate header: it makes browsers pop up their own sign-in box instead of
+  // our login page. Scripts send Basic auth up front (curl -u) and still work.
+  return new NextResponse("Login required", { status: 401 });
 }
