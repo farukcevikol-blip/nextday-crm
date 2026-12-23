@@ -335,12 +335,14 @@ export const EXISTING_GAP_MS = 864e5;
 export function bookedBefore(bookings: Obj[], before: Date): boolean {
   return bookings.some((b) => {
     const made = b.created_at ? new Date(b.created_at).getTime() : NaN;
-    return !Number.isNaN(made) && made <= before.getTime() - EXISTING_GAP_MS;
+    // Launch27's forecasted visits of a recurring booking carry created_at "0001-01-01": not a real time.
+    if (Number.isNaN(made) || made < Date.UTC(2000, 0, 1)) return false;
+    return made <= before.getTime() - EXISTING_GAP_MS;
   });
 }
 
 async function searchBookings(token: string, query: string): Promise<Obj[]> {
-  const q = new URLSearchParams({ query, limit: "100" });
+  const q = new URLSearchParams({ query, limit: "100", options: "exclude_forecasted" });
   const r = await fetch(`${BASE()}/staff/bookings?${q}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
   if (!r.ok) throw new Error(`Launch27 search ${r.status}`);
   const page = (await r.json()) as Obj[] | Obj;

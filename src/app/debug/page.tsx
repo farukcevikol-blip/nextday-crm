@@ -1,4 +1,4 @@
-import { checkLeadsAgainstLaunch27, markExistingCustomerLeadsAll } from "@/lib/existingLeads";
+import { checkLeadsAgainstLaunch27, markExistingCustomerLeadsAll, recheckExistingLeads } from "@/lib/existingLeads";
 import { linkEarlierCallsAll } from "@/lib/earlierCalls";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -126,6 +126,12 @@ async function checkExisting() {
   redirect(`/debug?done=${encodeURIComponent(`Checked ${r.checked} leads in Launch27: ${r.existing} existing customers${r.left ? `, ${r.left} left (press again)` : ""}${r.errors ? `, ${r.errors} errors` : ""}`)}`);
 }
 
+async function recheckExisting() {
+  "use server";
+  const r = await recheckExistingLeads({ deadlineMs: 240_000 });
+  redirect(`/debug?done=${encodeURIComponent(`Re-checked ${r.checked} Existing customer leads: ${r.restored} were not → status given back, ${r.stillExisting} still existing${r.left ? `, ${r.left} left (press again)` : ""}`)}`);
+}
+
 async function linkCalls() {
   "use server";
   const r = await linkEarlierCallsAll();
@@ -171,6 +177,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={recheckRepeats}><button type="submit">Re-check Launch27 bookings (repeat visits, date changes)</button></form>
         <form action={repairBackfill}><button type="submit">Fix Dec 22 Launch27 read (booked dates, new vs existing)</button></form>
         <form action={linkBookedLeads}><button type="submit">Mark leads booked in Launch27 as Booked</button></form>
+        <form action={recheckExisting}><button type="submit">Re-check Existing customer leads (fix wrong ones)</button></form>
         <form action={checkExisting}><button type="submit">Check all lead numbers in Launch27 (existing customers)</button></form>
         <form action={markExisting}><button type="submit">Mark leads of existing customers who booked (last 30 days)</button></form>
         <form action={linkCalls}><button type="submit">Put earlier Zoom calls on leads (last 3 weeks)</button></form>

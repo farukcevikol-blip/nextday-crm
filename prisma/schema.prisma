@@ -102,6 +102,8 @@ model Lead {
   updatedAt       DateTime    @updatedAt
   bookedAt        DateTime?
   existingCheckedAt DateTime? // when the phone/email was checked against Launch27
+  statusBeforeExisting LeadStatus? // status / source before it was marked Existing customer (to undo)
+  sourceBeforeExisting LeadSource?
 
   @@index([status])
   @@index([agentId])
