@@ -321,3 +321,5 @@ tr.row-done td { color: var(--muted); }
 .type-card span { color: var(--muted); }
 .type-card .type-n { font-size: 13px; margin-bottom: 10px; }
 .type-card .type-btn { align-self: flex-start; margin-top: auto; background: var(--brand); color: #fff; border-radius: 999px; padding: 7px 18px; font-weight: 600; }
+.back-btn { display: inline-flex; align-items: center; gap: 4px; padding: 9px 14px 9px 10px; border-radius: 10px; background: #fff; color: var(--text); flex: none; }
+.back-btn svg { width: 18px; height: 18px; }
