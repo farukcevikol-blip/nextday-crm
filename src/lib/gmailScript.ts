@@ -1,10 +1,9 @@
-/** Google Apps Script that runs inside the info@ Gmail account and sends lead emails to the CRM (replaces Zapier). */
-export function gmailLeadScript(url: string, secret: string): string {
+/** Google Apps Script that runs inside the info@ Gmail account and sends lead emails to the CRM (replaces Zapier).
+ *  No secret inside: it signs in with the Gmail account's own Google identity token, which the CRM checks. */
+export function gmailLeadScript(url: string): string {
   return `// Next Day Cleaning CRM: send lead emails from this Gmail to the CRM every 5 minutes.
-// 1) Paste this whole file into script.google.com (signed in as info@nextdaycleaning.com)
-// 2) Choose the function "setup" at the top and press Run, then allow access.
+// Run "setup" once. It signs in with this Google account (info@), no password or key inside.
 const CRM_URL = ${JSON.stringify(url)};
-const SECRET = ${JSON.stringify(secret)};
 // Same search the Zapier zap used. Add more senders later, e.g. (from:monarcsoft.com OR from:yelp.com)
 const SEARCH = 'from:monarcsoft.com subject:"New Lead"';
 const LABEL = "crm-sent";
@@ -12,13 +11,15 @@ const LABEL = "crm-sent";
 function sendLeadsToCrm() {
   const label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
   const threads = GmailApp.search(SEARCH + " newer_than:10d -label:" + LABEL, 0, 50);
+  const token = ScriptApp.getIdentityToken();
+  let sent = 0;
   threads.forEach(function (t) {
     let ok = true;
     t.getMessages().forEach(function (m) {
       const res = UrlFetchApp.fetch(CRM_URL, {
         method: "post",
         contentType: "application/json",
-        headers: { "x-webhook-secret": SECRET },
+        headers: { Authorization: "Bearer " + token },
         muteHttpExceptions: true,
         payload: JSON.stringify({
           id: m.getId(),
@@ -31,10 +32,12 @@ function sendLeadsToCrm() {
           via: "apps_script",
         }),
       });
-      if (res.getResponseCode() >= 300) ok = false;
+      if (res.getResponseCode() >= 300) { ok = false; console.log("CRM answered " + res.getResponseCode() + ": " + res.getContentText()); }
+      else sent++;
     });
     if (ok) t.addLabel(label); // sent: not sent again
   });
+  console.log("Sent " + sent + " email(s) to the CRM");
 }
 
 function setup() {
@@ -44,3 +47,21 @@ function setup() {
 }
 `;
 }
+
+/** appsscript.json: the openid + email scopes make getIdentityToken() carry the account's email. */
+export const GMAIL_SCRIPT_MANIFEST = JSON.stringify(
+  {
+    timeZone: "America/New_York",
+    exceptionLogging: "STACKDRIVER",
+    runtimeVersion: "V8",
+    oauthScopes: [
+      "openid",
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/gmail.modify",
+      "https://www.googleapis.com/auth/script.external_request",
+      "https://www.googleapis.com/auth/script.scriptapp",
+    ],
+  },
+  null,
+  2,
+);
