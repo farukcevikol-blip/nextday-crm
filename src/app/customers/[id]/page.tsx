@@ -41,7 +41,7 @@ const mdyDay = (day: string) => {
 };
 const hm = (min: number) => minutesLabel(min).replace(" ", "");
 
-export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; edit?: string; msg?: string }> }) {
+export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; edit?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const c = await prisma.customer.findUnique({ where: { id } });
@@ -92,7 +92,6 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         <a href="/customers" style={{ color: "inherit" }}>Customers</a>
         <span style={{ color: "var(--muted)", fontWeight: 400, fontSize: 20 }}>/ {c.name ?? "Customer"}</span>
       </h1>
-      {sp.msg && <p style={{ color: "var(--danger)" }}>⚠️ {sp.msg}</p>}
 
       <div className="cust">
         <aside className="cust-side card">

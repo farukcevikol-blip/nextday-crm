@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { dayToDate, isDate } from "@/lib/calendar";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
 import { CANCEL_FEE, bookingTotals } from "@/lib/bookingOptions";
+import type { FormProblem } from "@/lib/formProblem";
 import { ensureCustomer } from "@/lib/customerLink";
 import { requestRating } from "@/lib/ratingRequest";
 import { isRecurring } from "@/lib/teamKpi";
@@ -24,22 +25,19 @@ async function customerLead(customerId: string) {
 }
 
 /** Staff: New Booking page (also "Convert to booking" from a quote). Puts the job on the Scheduler. */
-export async function createBooking(form: FormData) {
+export async function createBooking(form: FormData): Promise<FormProblem | void> {
   const quoteId = str(form, "quoteId");
-  const back = (err: string) =>
-    redirect(`/bookings/new?${quoteId ? `quote=${quoteId}&` : ""}error=${encodeURIComponent(err)}`);
-
   const phone = normalizePhone(str(form, "phone"));
   const email = normalizeEmail(str(form, "email"));
   const name = [str(form, "firstName"), str(form, "lastName")].filter(Boolean).join(" ") || null;
   const date = str(form, "date");
   const startMin = Number(form.get("startMin"));
   const endMin = Number(form.get("endMin"));
-  if (!phone && !email) back("Enter a valid phone or email");
-  if (!isDate(date ?? undefined)) back("Pick a date");
-  if (!(startMin >= 0 && endMin > startMin)) back("End time must be after start time");
+  if (!phone && !email) return { error: "Enter a valid phone or email", field: "phone" };
+  if (!isDate(date ?? undefined)) return { error: "Pick a date", field: "date" };
+  if (!(startMin >= 0 && endMin > startMin)) return { error: "End time must be after start time", field: "endMin" };
   const servicePrice = dec(form, "servicePrice");
-  if (servicePrice == null || servicePrice < 0) back("Enter the service price (0 for a free job)");
+  if (servicePrice == null || servicePrice < 0) return { error: "Enter the service price (0 for a free job)", field: "servicePrice" };
 
   const quote = quoteId ? await prisma.quote.findUnique({ where: { id: quoteId }, include: { booking: true } }) : null;
   if (quote?.booking && quote.booking.status !== "CANCELLED") redirect(`/bookings/${quote.booking.id}`);
@@ -161,18 +159,17 @@ export async function reactivateBooking(form: FormData) {
 }
 
 /** Staff: "Save Changes" on the booking page (same form as New Booking). */
-export async function updateBooking(form: FormData) {
+export async function updateBooking(form: FormData): Promise<FormProblem | void> {
   const id = String(form.get("id") ?? "");
-  const back = (err: string) => redirect(`/bookings/${id}?error=${encodeURIComponent(err)}`);
   const b = await prisma.booking.findUnique({ where: { id } });
-  if (!b) back("Booking not found");
+  if (!b) return { error: "Booking not found" };
   const date = str(form, "date");
   const startMin = Number(form.get("startMin"));
   const endMin = Number(form.get("endMin"));
-  if (!isDate(date ?? undefined)) back("Pick a date");
-  if (!(startMin >= 0 && endMin > startMin)) back("End time must be after start time");
+  if (!isDate(date ?? undefined)) return { error: "Pick a date", field: "date" };
+  if (!(startMin >= 0 && endMin > startMin)) return { error: "End time must be after start time", field: "endMin" };
   const servicePrice = dec(form, "servicePrice");
-  if (servicePrice == null || servicePrice < 0) back("Enter the service price (0 for a free job)");
+  if (servicePrice == null || servicePrice < 0) return { error: "Enter the service price (0 for a free job)", field: "servicePrice" };
   const t = bookingTotals({
     service: servicePrice!,
     extras: dec(form, "extrasAmount") ?? 0,

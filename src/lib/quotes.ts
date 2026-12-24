@@ -10,6 +10,7 @@ import { quoteEmail, quoteSms } from "@/lib/quoteTemplates";
 import { toView } from "@/lib/quoteView";
 import { sendEmail, sendSms } from "@/lib/messaging";
 import { ensureCustomer } from "@/lib/customerLink";
+import type { FormProblem } from "@/lib/formProblem";
 import { MAX_UPLOAD_BYTES, attachmentType, safeFilename } from "@/lib/attachments";
 
 /** Files picked in a form's "files" input (empty inputs send one empty File, skip it). */
@@ -57,7 +58,8 @@ async function deliver(quoteId: string, channels: { email: boolean; sms: boolean
   }
 }
 
-export async function createQuote(form: FormData) {
+/** Staff: New quote page. Returns the problem if something is missing, so the form keeps what was typed. */
+export async function createQuote(form: FormData): Promise<FormProblem | void> {
   const phone = normalizePhone(str(form, "phone"));
   const email = normalizeEmail(str(form, "email"));
   const name = str(form, "name");
@@ -69,14 +71,13 @@ export async function createQuote(form: FormData) {
   const wantEmail = form.get("sendEmail") === "on";
   const wantSms = form.get("sendSms") === "on";
   const smsConsent = form.get("smsConsent") === "on";
-  const back = (err: string) => redirect(`/quotes/new?error=${encodeURIComponent(err)}${str(form, "leadId") ? `&lead=${str(form, "leadId")}` : ""}`);
 
-  if (!phone && !email) back("Enter a valid phone or email");
-  if (!(price > 0)) back("Enter a price");
-  if (wantSms && !smsConsent) back("Tick 'customer agreed to receive texts' to send a text");
+  if (!phone && !email) return { error: "Enter a valid phone or email", field: "phone" };
+  if (!(price > 0)) return { error: "Enter a price", field: "price" };
+  if (wantSms && !smsConsent) return { error: "Tick 'Customer agreed to receive texts' or untick 'Send by text (SMS)'", field: "smsConsent" };
   const files = pickedFiles(form);
   const fileError = checkFiles(files);
-  if (fileError) back(fileError);
+  if (fileError) return { error: fileError, field: "files" };
 
   // Find the lead: chosen one, else by phone, else by email, else create.
   let lead =

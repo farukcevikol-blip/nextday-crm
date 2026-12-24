@@ -7,7 +7,7 @@ import { bookingDefaults } from "@/lib/bookingDefaults";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewBooking({ searchParams }: { searchParams: Promise<{ quote?: string; lead?: string; customer?: string; again?: string; error?: string }> }) {
+export default async function NewBooking({ searchParams }: { searchParams: Promise<{ quote?: string; lead?: string; customer?: string; again?: string }> }) {
   const sp = await searchParams;
   const again = sp.again ? await prisma.booking.findUnique({ where: { id: sp.again }, include: { lead: true, customer: true } }) : null;
   const [quote, teams, agents] = await Promise.all([
@@ -43,7 +43,7 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
   return (
     <>
       <h1>New Booking{again ? <span style={{ fontSize: 15, fontWeight: 500, color: "var(--muted)" }}> · again for {again.customer?.name ?? again.lead?.name ?? "customer"}</span> : null}{quote ? <span style={{ fontSize: 15, fontWeight: 500, color: "var(--muted)" }}> · from quote ${Number(quote.price)}</span> : null}</h1>
-      <BookingForm d={d} teams={teams} agents={agents} error={sp.error} />
+      <BookingForm d={d} teams={teams} agents={agents} />
     </>
   );
 }
