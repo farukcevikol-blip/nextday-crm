@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { isGoogleRelay } from "@/lib/googleRequest";
 
 /**
  * Make sure a lead that got a quote or a booking has a Customer record (like Launch27,
@@ -15,7 +16,7 @@ export async function ensureCustomer(
     (lead.email ? await prisma.customer.findFirst({ where: { email: lead.email } }) : null);
   const data = {
     name: lead.name ?? undefined,
-    email: lead.email ?? undefined,
+    email: lead.email && !isGoogleRelay(lead.email) ? lead.email : undefined, // not Google's relay address
     phone: lead.phone ?? undefined,
     address: extra.address ?? undefined,
     city: extra.city ?? undefined,

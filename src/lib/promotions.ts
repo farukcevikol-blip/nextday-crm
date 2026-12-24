@@ -1,3 +1,4 @@
+import { isGoogleRelay } from "./googleRequest";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { frequencyWeeks } from "@/lib/recurring";
@@ -50,7 +51,7 @@ export async function promotionAudience(): Promise<AudienceLead[]> {
     .filter((l) => !isRecurringCustomer(l.status, [...l.bookings, ...(extra.get(l.id) ?? [])]))
     .map((l) => ({
       id: l.id, name: l.name, phone: l.phone, email: l.email, status: l.status, createdAt: l.createdAt,
-      canEmail: !!l.email && !l.promoOptOut,
+      canEmail: !!l.email && !isGoogleRelay(l.email) && !l.promoOptOut,
       canSms: !!l.phone && l.smsConsent && !l.smsOptOut,
     }));
 }

@@ -73,7 +73,12 @@ export async function setLeadField(id: string, field: "name" | "email" | "phone"
       const other = await prisma.lead.findUnique({ where: { email } });
       if (other) return "Another lead already has this email";
     }
-    await prisma.lead.update({ where: { id }, data: { email } });
+    const added = !!email && email !== lead.email;
+    await prisma.lead.update({ where: { id }, data: { email, ...(added ? { existingCheckedAt: null } : {}) } });
+    if (added) {
+      await linkRecentBooking(id);
+      checkLeadSoon(id); // look the new email up in Launch27
+    }
     if (email) await prisma.customer.updateMany({ where: { leadId: id, email: null }, data: { email } });
   }
   revalidatePath("/leads");
