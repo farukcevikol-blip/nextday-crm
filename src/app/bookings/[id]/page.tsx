@@ -59,7 +59,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         d={bookingDefaults(b, contact ?? null)}
         teams={teams}
         agents={agents}
-        edit={{ id: b.id, status: b.status, recurring: !!repeatWeeks }}
+        edit={{ id: b.id, status: b.status, recurring: !!repeatWeeks, updatedAt: b.updatedAt.toISOString() }}
       >
           {day && <a href={`/scheduler?view=day&date=${day}`} className="bk-btn back">Open scheduler</a>}
           {b.quoteId && <a href={`/quotes/${b.quoteId}`} className="bk-btn back">Open quote</a>}
