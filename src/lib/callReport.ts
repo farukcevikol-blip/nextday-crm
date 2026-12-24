@@ -508,6 +508,37 @@ export function agentTotalsMin(merged: { leg: ReportLeg; answered: boolean; sec:
   return out;
 }
 
+/** One company's inbound box: customers counted once a day, plus the plain number of calls. */
+export interface CompanyInbound {
+  inbound: Set<string>;
+  newAns: Set<string>;
+  existingAns: Set<string>;
+  calls: number;
+}
+
+/**
+ * Office rule: a customer who calls a company several times in one day counts once, by the first
+ * line they reached that day. So someone who called the Existing line, got no answer and ended up
+ * on the New line is Existing, not a new call. Calls with no caller number can't be told apart, so
+ * each one counts.
+ */
+export function companyInbound(rows: { id: string; company: string; customerNumber?: string | null; startedAt: Date; kind?: string }[]) {
+  const out = new Map<string, CompanyInbound>();
+  const seen = new Set<string>();
+  for (const r of [...rows].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())) {
+    if (!out.has(r.company)) out.set(r.company, { inbound: new Set(), newAns: new Set(), existingAns: new Set(), calls: 0 });
+    const ci = out.get(r.company)!;
+    if (!seen.has(`${r.company}|${r.id}`)) ci.calls++;
+    seen.add(`${r.company}|${r.id}`);
+    const key = `${easternDay(r.startedAt)}|${r.customerNumber ?? r.id}`;
+    ci.inbound.add(key);
+    if (ci.newAns.has(key) || ci.existingAns.has(key)) continue;
+    if (r.kind === "existing") ci.existingAns.add(key);
+    else if (r.kind === "new") ci.newAns.add(key);
+  }
+  return out;
+}
+
 export function aggregate(legs: ReportLeg[], lines: Map<string, LineInfo>, directNdc: Set<string>, customers: CustomerMap = new Map()) {
   type Merged = { leg: ReportLeg; group: string; company: string; kind: string; answered: boolean; sec: number };
   const merged = new Map<string, Merged>();
@@ -530,8 +561,6 @@ export function aggregate(legs: ReportLeg[], lines: Map<string, LineInfo>, direc
   const byDay = new Map<string, Totals>();
   const byDayAgentGroup = new Map<string, Totals>(); // day|agent|group
   const byAgentCompanyKind = new Map<string, Totals>(); // agent|company|kind
-  // Per company, distinct phone calls (not per agent): every inbound call, and the answered New / Existing ones.
-  const companyIn = new Map<string, { inbound: Set<string>; newAns: Set<string>; existingAns: Set<string> }>();
   const total = zero();
   const add = (map: Map<string, Totals>, key: string, m: Merged) => {
     if (!map.has(key)) map.set(key, zero());
@@ -558,15 +587,13 @@ export function aggregate(legs: ReportLeg[], lines: Map<string, LineInfo>, direc
     add(byDay, day, m);
     add(byDayAgentGroup, `${day}|${agent}|${m.group}`, m);
     add(byAgentCompanyKind, `${agent}|${m.company}|${m.kind}`, m);
-    if (m.leg.direction === "inbound") {
-      if (!companyIn.has(m.company)) companyIn.set(m.company, { inbound: new Set(), newAns: new Set(), existingAns: new Set() });
-      const ci = companyIn.get(m.company)!;
-      const id = m.leg.callId ?? m.leg.id;
-      ci.inbound.add(id);
-      if (m.answered && m.kind === "new") ci.newAns.add(id);
-      if (m.answered && m.kind === "existing") ci.existingAns.add(id);
-    }
   }
+  // Per company, not per agent: every inbound caller, and the answered New / Existing ones.
+  const companyIn = companyInbound(
+    [...merged.values()]
+      .filter((m) => m.leg.direction === "inbound")
+      .map((m) => ({ id: m.leg.callId ?? m.leg.id, company: m.company, customerNumber: m.leg.customerNumber, startedAt: m.leg.startedAt, kind: m.answered ? m.kind : undefined })),
+  );
   return { companyIn, byAgentCompanyKind, total, byAgent, byGroup, byAgentGroup, byDayAgent, byDay, byDayAgentGroup, merged: [...merged.values()] };
 }
 
@@ -624,31 +651,23 @@ export async function loadReport(since: Date, until: Date, ownerId?: string) {
   if (!ownerId) {
     const acct = await prisma.zoomCall.findMany({
       where: { direction: "inbound", startedAt: { gte: since, lt: until } },
-      select: { id: true, callId: true, lineKey: true, customerNumber: true },
+      select: { id: true, callId: true, lineKey: true, customerNumber: true, startedAt: true },
     });
     if (acct.length) {
       const queueKind = new Map<string, string>(); // callId -> new | existing
       for (const l of legs) {
         const k = lines.get(l.lineKey)?.kind;
-        if (l.callId && (k === "new" || k === "existing")) queueKind.set(l.callId, k);
+        // Existing wins: nobody picked up there and the call rolled over to the New line.
+        if (l.callId && (k === "existing" || (k === "new" && !queueKind.has(l.callId)))) queueKind.set(l.callId, k);
       }
-      for (const ci of agg.companyIn.values()) {
-        ci.inbound.clear();
-        ci.newAns.clear();
-        ci.existingAns.clear();
-      }
-      for (const a of acct) {
-        const company = lines.get(a.lineKey)?.company;
-        if (!company) continue;
-        if (!agg.companyIn.has(company)) agg.companyIn.set(company, { inbound: new Set(), newAns: new Set(), existingAns: new Set() });
-        const ci = agg.companyIn.get(company)!;
-        ci.inbound.add(a.id);
-        // Only the phone-menu choice decides: the New or Existing queue the call went to. Calls that
-        // never reached either queue (hung up in the menu, other options) are counted apart.
-        const kind = a.callId ? queueKind.get(a.callId) : undefined;
-        if (kind === "new") ci.newAns.add(a.id);
-        else if (kind === "existing") ci.existingAns.add(a.id);
-      }
+      // Only the phone-menu choice decides: the New or Existing queue the call went to. Calls that
+      // never reached either queue (hung up in the menu, other options) are counted apart.
+      agg.companyIn = companyInbound(
+        acct.flatMap((a) => {
+          const company = lines.get(a.lineKey)?.company;
+          return company ? [{ ...a, company, kind: a.callId ? queueKind.get(a.callId) : undefined }] : [];
+        }),
+      );
     }
   }
   return { legs, lines, directNdc, names, exts, texts, agg };
