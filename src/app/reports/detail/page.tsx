@@ -89,7 +89,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const periodTitle = singleDay ? fmtDay(singleDay) : range.from ? `${fmtDay(range.from)} – ${fmtDay(range.to!)}` : `Last ${days} days`;
   const COLORS: Record<string, string> = { "Fast Maid": "#dbe8fb", "Next Day Cleaning": "#dcf1dc", Noble: "#f9d9d9", Shiny: "#fdf0c8" };
   const companyCards = companies
-    .map((c) => [c, agg.companyIn.get(c) ?? { inbound: new Set<string>(), newAns: new Set<string>(), existingAns: new Set<string>() }] as const)
+    .map((c) => [c, agg.companyIn.get(c) ?? { inbound: new Set<string>(), newAns: new Set<string>(), existingAns: new Set<string>(), calls: 0 }] as const)
     .filter(([c, ci]) => MAIN.includes(c) || ci.inbound.size > 0);
 
   return (

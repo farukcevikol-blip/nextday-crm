@@ -354,6 +354,8 @@ async function searchBookings(token: string, query: string): Promise<Obj[]> {
 export async function launch27CustomerBefore(token: string, who: { phone?: string | null; email?: string | null }, before: Date) {
   const phone = launch27PhoneQuery(who.phone);
   if (phone && bookedBefore(await searchBookings(token, phone), before)) return true;
+  // Some customers' numbers are saved in Launch27 as plain digits (7038610823), which the form above does not find.
+  if (phone && bookedBefore(await searchBookings(token, phone.replace(/\D/g, "")), before)) return true;
   const email = who.email?.trim();
   if (email && email.includes("@") && bookedBefore(await searchBookings(token, email), before)) return true;
   return false;

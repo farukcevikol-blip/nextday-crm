@@ -102,7 +102,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               ] as const)
                 .map(([l, v]) => (
                 <div key={l} style={{ display: "flex", justifyContent: "space-between", padding: "10px 16px", borderTop: "1px solid var(--line)" }}>
-                  <span>{l}</span>
+                  <span>
+                    {l}
+                    {l === "Inbound calls" && ci && ci.calls > v && <span className="muted-s" style={{ marginLeft: 8 }}>{ci.calls} calls in total</span>}
+                  </span>
                   <strong style={{ fontSize: 20 }}>{v}</strong>
                 </div>
               ))}
@@ -112,6 +115,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </div>
 
       <p className="muted-s" style={{ marginTop: 28, textAlign: "center" }}>
+        Company boxes: a customer who calls several times in a day is counted once, by the first line they reached. Someone who called the Existing line first is not a new call, even if the New line picked up.
+        <br />
         Agent calls under {MIN_REPORT_CALL_SEC} seconds are not counted (spam).
         <br />
         <a href={`/reports/detail?from=${day}&to=${day}`}>Detailed report</a> · <a href={`/reports/export?from=${day}&to=${day}`}>Download CSV</a> · <a href="/reports/lines">Lines &amp; companies</a>

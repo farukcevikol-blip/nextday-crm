@@ -103,3 +103,8 @@ export function missedByDay(missed: MissedCall[]): MissedDay[] {
       notCalledBack: list.filter((m) => !m.calledBackAt).length,
     }));
 }
+
+/** How many different customers called, counting each one once per Eastern day. No number = counted on its own. */
+export function callersPerDay(calls: { key: string; phone: string | null; startedAt: Date }[]): number {
+  return new Set(calls.map((c) => `${todayEastern(c.startedAt)}|${normalizePhone(c.phone) ?? c.key}`)).size;
+}
