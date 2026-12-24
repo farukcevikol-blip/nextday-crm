@@ -90,6 +90,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const existingBy = new Map<string, number>();
   for (const x of existing) if (x.agentId) existingBy.set(x.agentId, (existingBy.get(x.agentId) ?? 0) + 1);
   const existingRevenue = existing.reduce((sum, x) => sum + (x.amount ?? 0), 0);
+  // Existing customers who wrote or called in this period: not new leads, shown under the number.
+  const existingLeads = await prisma.lead.count({ where: { createdAt: when, status: "EXISTING_CUSTOMER" } });
   const active = b.filter((x) => x.status !== "CANCELLED");
   const totalBookings = active.length;
   const totalRevenue = active.reduce((sum, x) => sum + (x.amount ?? 0), 0);
@@ -111,7 +113,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <RangeForm action="/" from={range.from} to={range.to} />
       </div>
       <div className="stats">
-        <a href={`/leads?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New leads</div><div className="value">{leads.length}</div></a>
+        <a href={`/leads?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New leads</div><div className="value">{leads.length}</div>{existingLeads > 0 && <div className="muted-s">+ {existingLeads} existing customer{existingLeads === 1 ? "" : "s"}, not counted</div>}</a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New customer bookings</div><div className="value">{totalBookings}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Conversion</div><div className="value">{pct(prospects.length ? totalBookings / prospects.length : null)}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Revenue (new customers)</div><div className="value">{usd(totalRevenue)}</div></a>
