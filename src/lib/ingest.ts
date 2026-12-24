@@ -1,5 +1,6 @@
 import { reviveLead } from "./leadReset";
 import { checkLeadSoon } from "./existingLeads";
+import { findLeadByContact } from "./mergeLeads";
 import { prisma } from "./db";
 import { requestRating } from "./ratingRequest";
 import { normalizeName } from "./phone";
@@ -18,10 +19,7 @@ async function upsertLead(input: {
   agentId?: string | null;
   at?: Date; // the moment they got in touch: a new lead's date, and brings back a hidden lead
 }) {
-  const existing =
-    (input.phone && (await prisma.lead.findUnique({ where: { phone: input.phone } }))) ||
-    (input.email && (await prisma.lead.findUnique({ where: { email: input.email } }))) ||
-    null;
+  const existing = await findLeadByContact(input.phone, input.email);
   if (existing) {
     if (input.at) await reviveLead(existing.id, input.at);
     return prisma.lead.update({

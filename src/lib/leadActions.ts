@@ -1,7 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { normalizeEmail } from "@/lib/phone";
+import { normalizeEmail, normalizePhone } from "@/lib/phone";
+import { linkRecentBooking } from "./emailIngest";
+import { linkEarlierCalls } from "./earlierCalls";
+import { checkLeadSoon } from "./existingLeads";
+import { mergeBareLead } from "./mergeLeads";
 import { isLeadSource, isFrequency, isLeadStatus } from "@/lib/leadStatus";
 
 export async function setLeadStatus(form: FormData) {
@@ -35,8 +39,8 @@ export async function setLeadFrequency(form: FormData) {
   revalidatePath("/leads");
 }
 
-/** Inline edit on the Leads page: customer name or email. Returns an error text or null. */
-export async function setLeadField(id: string, field: "name" | "email", raw: string): Promise<string | null> {
+/** Inline edit on the Leads page: customer name, email or a missing phone. Returns an error text or null. */
+export async function setLeadField(id: string, field: "name" | "email" | "phone", raw: string): Promise<string | null> {
   const lead = id ? await prisma.lead.findUnique({ where: { id } }) : null;
   if (!lead) return "Lead not found";
   if (field === "name") {
@@ -44,6 +48,23 @@ export async function setLeadField(id: string, field: "name" | "email", raw: str
     await prisma.lead.update({ where: { id }, data: { name } });
     // Keep the linked customer card in step.
     if (name) await prisma.customer.updateMany({ where: { leadId: id }, data: { name } });
+  } else if (field === "phone") {
+    if (!raw.trim()) return null;
+    if (lead.phone) return "This lead already has a phone";
+    const phone = normalizePhone(raw);
+    if (!phone || !/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(phone)) return "Not a valid US phone number (10 digits)";
+    const other = await prisma.lead.findUnique({ where: { phone } });
+    if (other) {
+      // Same person already has a lead (e.g. they called): one lead.
+      if (!(await mergeBareLead(id, other.id))) return "Another lead already has this phone";
+    } else {
+      await prisma.lead.update({ where: { id }, data: { phone, existingCheckedAt: null } });
+      await prisma.customer.updateMany({ where: { leadId: id, phone: null }, data: { phone } });
+    }
+    const target = other?.id ?? id;
+    await linkRecentBooking(target);
+    await linkEarlierCalls(target); // calls made before the number was known
+    checkLeadSoon(target);
   } else {
     const v = raw.trim();
     const email = v ? normalizeEmail(v) : null;
