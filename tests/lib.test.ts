@@ -440,7 +440,7 @@ describe("recurring forecast", () => {
   });
 });
 
-import { missedCalls, missedByDay } from "../src/lib/missedCalls";
+import { missedCalls, missedByCaller, missedByDay } from "../src/lib/missedCalls";
 
 describe("missed calls", () => {
   const row = (o: Partial<import("../src/lib/missedCalls").CallRow>) => ({
@@ -467,6 +467,24 @@ describe("missed calls", () => {
     expect(m.find((x) => x.key === "a")?.calledBackAt).not.toBeNull();
     expect(m.find((x) => x.key === "a")?.calledBackBy).toBe("ag1");
     expect(missedByDay(m)).toEqual([{ day: "2026-12-10", missed: 2, callers: 2, notCalledBack: 1 }]);
+  });
+  it("shows one row per caller with every call time, and the call-back after the newest call", () => {
+    const at = (t: string) => new Date(`2026-12-10T${t}:00Z`);
+    const calls = [
+      row({ callId: "a", startedAt: at("12:14"), leadId: "l1" }),
+      row({ callId: "b", startedAt: at("12:58"), fromNumber: "(202) 555-0101" }),
+      row({ callId: "o", direction: "outbound", toNumber: "+12025550101", startedAt: at("13:00") }),
+      row({ callId: "c", startedAt: at("14:00"), fromNumber: "+12025550102" }),
+      row({ callId: "x", startedAt: at("11:00"), fromNumber: null }),
+      row({ callId: "y", startedAt: at("11:05"), fromNumber: null }),
+    ];
+    const list = missedByCaller(missedCalls(calls));
+    expect(list.map((c) => [c.key, c.times.length])).toEqual([["c", 1], ["b", 2], ["y", 1], ["x", 1]]);
+    expect(list[1]).toMatchObject({ leadId: "l1", calledBackAt: at("13:00"), times: [at("12:58"), at("12:14")] });
+    // Called again after the call back: needs another call back.
+    const again = missedByCaller(missedCalls([...calls, row({ callId: "d", startedAt: at("15:00") })]));
+    expect(again[0]).toMatchObject({ key: "d", calledBackAt: null });
+    expect(again[0].times).toHaveLength(3);
   });
 });
 
