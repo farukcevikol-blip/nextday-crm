@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { KeepForm } from "@/components/KeepForm";
 import { cancelBooking, cancelBookingWithFee, completeBooking, createBooking, reactivateBooking, updateBooking } from "@/lib/bookings";
 import { CANCEL_FEE, FREQUENCIES, PAYMENT_METHODS, SERVICE_TYPES, STATES, bookingTotals, packageHours } from "@/lib/bookingOptions";
 import { minutesLabel } from "@/lib/calendar";
@@ -75,14 +76,12 @@ export function BookingForm({
   d,
   teams,
   agents,
-  error,
   edit,
   children,
 }: {
   d: BookingDefaults;
   teams: { id: string; name: string }[];
   agents: { id: string; name: string }[];
-  error?: string;
   edit?: EditInfo;
   /** Extra cards under the buttons (booking page: invoice, rating). */
   children?: React.ReactNode;
@@ -129,14 +128,13 @@ export function BookingForm({
 
   return (
     <div className="bk">
-    <form id="bk-form" action={edit ? updateBooking : createBooking} className="bk-main">
+    <KeepForm id="bk-form" action={edit ? updateBooking : createBooking} className="bk-main">
       {edit && <input type="hidden" name="id" value={edit.id} />}
       {d.quoteId && <input type="hidden" name="quoteId" value={d.quoteId} />}
       {d.leadId && <input type="hidden" name="leadId" value={d.leadId} />}
       {d.customerId && <input type="hidden" name="customerId" value={d.customerId} />}
       <input type="hidden" name="total" value={t.total} />
       <div>
-        {error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ {error}</p>}
         <Section title="Who">
           <Row label="Email*"><input name="email" type="email" placeholder="Email*" defaultValue={d.email} /></Row>
           <Row label="Name*">
@@ -254,7 +252,7 @@ export function BookingForm({
           </Row>
         </Section>
       </div>
-    </form>
+    </KeepForm>
 
       <aside className="bk-side">
         <div className="bk-summary">
@@ -273,23 +271,23 @@ export function BookingForm({
             <button type="submit" form="bk-form" className="bk-btn">Save Changes</button>
             {edit.status !== "CANCELLED" && (
               <>
-                <button type="submit" form="bk-form" formAction={cancelBooking} formNoValidate className="bk-btn red"
+                <button type="submit" form="bk-form" formAction={cancelBooking} formNoValidate data-own-action className="bk-btn red"
                   onClick={confirmFirst(edit.recurring ? "Cancel this recurring service?" : "Cancel this booking?")}>
                   {edit.recurring ? "Cancel Recurring Service" : "Cancel Booking"}
                 </button>
                 <input type="hidden" name="fee" value={CANCEL_FEE} form="bk-form" />
-                <button type="submit" form="bk-form" formAction={cancelBookingWithFee} formNoValidate className="bk-btn red"
+                <button type="submit" form="bk-form" formAction={cancelBookingWithFee} formNoValidate data-own-action className="bk-btn red"
                   onClick={confirmFirst(`Cancel this booking and charge a ${money(CANCEL_FEE)} fee?`)}>
                   Cancel Booking with {money(CANCEL_FEE)} Fee
                 </button>
               </>
             )}
             {edit.status === "CANCELLED" && (
-              <button type="submit" form="bk-form" formAction={reactivateBooking} formNoValidate className="bk-btn">Restore Booking</button>
+              <button type="submit" form="bk-form" formAction={reactivateBooking} formNoValidate data-own-action className="bk-btn">Restore Booking</button>
             )}
             <a href={`/bookings/new?again=${edit.id}`} className="bk-btn">Book This Again</a>
             {edit.status === "ACTIVE" && (
-              <button type="submit" form="bk-form" formAction={completeBooking} formNoValidate className="bk-btn orange"
+              <button type="submit" form="bk-form" formAction={completeBooking} formNoValidate data-own-action className="bk-btn orange"
                 onClick={confirmFirst("Mark this cleaning as completed? The customer gets the rating email.")}>
                 Complete
               </button>

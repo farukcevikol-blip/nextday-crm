@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const money = (v: unknown) => (v == null ? "–" : `$${Number(v).toFixed(2)}`);
 
-export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ invoice?: string; invoiceError?: string; saved?: string; error?: string }> }) {
+export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ invoice?: string; invoiceError?: string; saved?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const b = await prisma.booking.findUnique({ where: { id }, include: { lead: true, customer: true, agent: true, team: true } });
@@ -59,7 +59,6 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         d={bookingDefaults(b, contact ?? null)}
         teams={teams}
         agents={agents}
-        error={sp.error}
         edit={{ id: b.id, status: b.status, recurring: !!repeatWeeks }}
       >
           {day && <a href={`/scheduler?view=day&date=${day}`} className="bk-btn back">Open scheduler</a>}

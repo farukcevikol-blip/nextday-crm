@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { LEAD_SOURCES } from "@/lib/leadStatus";
 import { createQuote } from "@/lib/quotes";
+import { KeepForm } from "@/components/KeepForm";
 import { FilePicker } from "@/components/FilePicker";
 import { emailConfigured, smsConfigured } from "@/lib/messaging";
 import { QuotePackage } from "@/components/QuotePackage";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 const row = { display: "grid", gridTemplateColumns: "200px 1fr", gap: 12, alignItems: "center", marginBottom: 12 };
 const input = {};
 
-export default async function NewQuote({ searchParams }: { searchParams: Promise<{ lead?: string; error?: string }> }) {
+export default async function NewQuote({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
   const sp = await searchParams;
   const [lead, agents, usual] = await Promise.all([
     sp.lead ? prisma.lead.findUnique({ where: { id: sp.lead } }) : null,
@@ -22,14 +23,13 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1>New quote</h1>
-      {sp.error && <p style={{ color: "var(--danger)" }}>⚠️ {sp.error}</p>}
       {testMode && (
         <p className="card" style={{ background: "#fffaeb", borderColor: "#fedf89", maxWidth: 640 }}>
           Test mode: {!emailConfigured() && "email"}{!emailConfigured() && !smsConfigured() && " and "}{!smsConfigured() && "SMS"} provider is not
           connected yet. The quote is saved and the message is logged, but nothing is sent to the customer.
         </p>
       )}
-      <form action={createQuote} className="card" style={{ maxWidth: 640 }}>
+      <KeepForm action={createQuote} className="card" style={{ maxWidth: 640 }}>
         {lead && <input type="hidden" name="leadId" value={lead.id} />}
         <h3 style={{ marginTop: 0 }}>Customer</h3>
         <label style={row}>Name <input style={input} name="name" defaultValue={lead?.name ?? ""} /></label>
@@ -64,7 +64,7 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
           <input type="checkbox" name="smsConsent" defaultChecked={lead?.smsConsent ?? false} /> Customer agreed to receive texts
         </label>
         <button type="submit" style={{ padding: "12px 24px", fontSize: 15, width: "100%" }}>Create &amp; send quote</button>
-      </form>
+      </KeepForm>
     </>
   );
 }

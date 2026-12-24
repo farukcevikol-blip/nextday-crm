@@ -2,11 +2,12 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import type { FormProblem } from "@/lib/formProblem";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 
-export async function saveCustomer(form: FormData) {
+export async function saveCustomer(form: FormData): Promise<FormProblem | void> {
   const id = str(form, "id");
   const data = {
     name: str(form, "name"),
@@ -19,7 +20,7 @@ export async function saveCustomer(form: FormData) {
     notes: str(form, "notes"),
     active: id ? form.get("active") === "on" : true,
   };
-  if (!data.name && !data.email && !data.phone) redirect(`/customers/${id ?? "new"}?msg=${encodeURIComponent("Enter a name, email or phone")}`);
+  if (!data.name && !data.email && !data.phone) return { error: "Enter a name, email or phone", field: "name" };
   const c = id ? await prisma.customer.update({ where: { id }, data }) : await prisma.customer.create({ data });
   revalidatePath("/customers");
   redirect(`/customers/${c.id}`);
