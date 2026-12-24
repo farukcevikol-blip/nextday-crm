@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { setLeadField } from "@/lib/leadActions";
 
 /** Click-to-edit text on the Leads table. Saves on Enter or when the box loses focus; Esc cancels. */
-export function LeadField({ id, field, value, placeholder, bold }: { id: string; field: "name" | "email"; value: string | null; placeholder: string; bold?: boolean }) {
+export function LeadField({ id, field, value, placeholder, bold, draft }: { id: string; field: "name" | "email" | "phone"; value: string | null; placeholder: string; bold?: boolean; /** Unconfirmed value to correct, shown with a warning. */ draft?: string | null }) {
   const [editing, setEditing] = useState(false);
   const [shown, setShown] = useState(value ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -11,7 +11,7 @@ export function LeadField({ id, field, value, placeholder, bold }: { id: string;
 
   const save = (v: string) => {
     setEditing(false);
-    if (v.trim() === shown.trim()) return;
+    if (v.trim() === (shown || draft || "").trim()) return;
     const before = shown;
     setShown(v.trim());
     start(async () => {
@@ -25,8 +25,8 @@ export function LeadField({ id, field, value, placeholder, bold }: { id: string;
     return (
       <input
         autoFocus
-        defaultValue={shown}
-        type={field === "email" ? "email" : "text"}
+        defaultValue={shown || draft || ""}
+        type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
         placeholder={placeholder}
         className="lead-field-input"
         onBlur={(e) => save(e.currentTarget.value)}
@@ -39,8 +39,8 @@ export function LeadField({ id, field, value, placeholder, bold }: { id: string;
   }
   return (
     <span>
-      <button type="button" className={`lead-field${shown ? "" : " empty"}`} onClick={() => setEditing(true)} title="Click to edit" disabled={pending}>
-        {bold && shown ? <strong>{shown}</strong> : shown || `+ ${placeholder}`}
+      <button type="button" className={`lead-field${shown ? "" : " empty"}`} onClick={() => setEditing(true)} title={!shown && draft ? "The customer typed this number, but it is not a valid phone number. Click to correct it." : "Click to edit"} disabled={pending}>
+        {bold && shown ? <strong>{shown}</strong> : shown || (draft ? <span style={{ color: "var(--danger)" }}>⚠️ {draft}</span> : `+ ${placeholder}`)}
         <span className="pen">✎</span>
       </button>
       {error && <div className="lead-field-error">{error}</div>}

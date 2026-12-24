@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOurReply, normalizeInboundEmail, parseLeadEmail, splitAddress } from "@/lib/emailLead";
+import { badPhone, isOurReply, normalizeInboundEmail, parseLeadEmail, splitAddress } from "@/lib/emailLead";
 import { storedEmail } from "@/lib/repairEmailLeads";
 
 describe("email leads", () => {
@@ -98,5 +98,15 @@ describe("lead email whose lines run together (real format, fake data)", () => {
     expect(isOurReply(e)).toBe(true);
     expect(parseLeadEmail(e)).toMatchObject(expected);
     expect(storedEmail("x", "Lead email (Website form) from Jane <j@x.com>\nAddress: 1 Oak St\n\nHello")).toMatchObject({ from: "j@x.com", fromName: "Jane", text: "Hello" });
+  });
+});
+
+describe("phone typed wrong in the form", () => {
+  it("is shown as typed, never guessed", () => {
+    const text = "Name: Joe TestEmail: joe@x.com\n\nPhone: 20255501234Best Regards,";
+    expect(badPhone(text)).toBe("20255501234");
+    expect(parseLeadEmail(normalizeInboundEmail({ from: "info@monarcsoft.com", subject: "New Lead", body_plain: text })).phone).toBeNull();
+    expect(badPhone("Phone: 12025550123")).toBeNull();
+    expect(badPhone("Phone: none")).toBeNull();
   });
 });

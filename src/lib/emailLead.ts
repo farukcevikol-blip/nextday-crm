@@ -169,6 +169,14 @@ export function detectSource(email: InboundEmail, text: string): { source: LeadS
   return { source: "OTHER", label: "Website form" };
 }
 
+const PHONE_LABEL = /^(phone|phone number|your phone|mobile|cell|cell phone|telephone|tel|contact number|customer phone)$/i;
+
+/** What the customer typed as phone when it is not a real number (e.g. a digit too many), else null. */
+export function badPhone(text: string): string | null {
+  const v = labeled(splitGluedLabels(text), PHONE_LABEL)?.trim();
+  return v && /\d{3}/.test(v) && !normalizePhone(v) ? v.slice(0, 30) : null;
+}
+
 export function parseLeadEmail(email: InboundEmail): ParsedLead {
   const text = splitGluedLabels(email.text);
   const first = labeled(text, /^(first name|first)$/i);
@@ -177,7 +185,7 @@ export function parseLeadEmail(email: InboundEmail): ParsedLead {
     labeled(text, /^(name|full name|your name|customer name|customer|contact name|client name)$/i) ??
     ([first, last].filter(Boolean).join(" ") || null);
 
-  const phoneLabel = labeled(text, /^(phone|phone number|your phone|mobile|cell|cell phone|telephone|tel|contact number|customer phone)$/i);
+  const phoneLabel = labeled(text, PHONE_LABEL);
   let phone = normalizePhone(phoneLabel);
   if (!phone) {
     for (const m of text.matchAll(PHONE_RE)) {
