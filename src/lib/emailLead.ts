@@ -117,6 +117,25 @@ function isCustomerEmail(e: string | null): e is string {
   return !domain.endsWith(OUR_DOMAIN) && !PLATFORM_DOMAINS.test(domain) && !SYSTEM_SENDER.test(e);
 }
 
+/**
+ * Plain-text copies of a form email (quoted replies, forwards) lose line breaks:
+ * "Email: jane@x.comPhone: 7035550100Best Regards". Put each known label back on its own line.
+ */
+export function splitGluedLabels(text: string): string {
+  return text
+    .replace(/(?<=\S)Square\s+Footage:/g, "\nSquare Footage:")
+    .replace(/(?<=\S)(?<!First|Last|Full|Middle|Company|Business|User)(Lead Info:|Service Type:|Name:|Email:|Phone:|Best Regards)/g, "\n$1");
+}
+
+/**
+ * A reply an agent sent from info@ to a lead (Gmail finds it with the same search as the lead email).
+ * Some mail programs leave the sender empty on sent mail. Never a new lead.
+ */
+export function isOurReply(email: InboundEmail): boolean {
+  if (!/^\s*(re|fwd?)\s*:/i.test(email.subject)) return false;
+  return !email.from || email.from.endsWith(`@${OUR_DOMAIN}`);
+}
+
 /** Values written as "Label: value" (or label on one line, value on the next). */
 function labeled(text: string, labels: RegExp): string | null {
   const lines = text.split("\n").map((l) => l.replace(/^[\s*>•-]+/, "").trim());
@@ -151,7 +170,7 @@ export function detectSource(email: InboundEmail, text: string): { source: LeadS
 }
 
 export function parseLeadEmail(email: InboundEmail): ParsedLead {
-  const text = email.text;
+  const text = splitGluedLabels(email.text);
   const first = labeled(text, /^(first name|first)$/i);
   const last = labeled(text, /^(last name|last|surname)$/i);
   let name =

@@ -2,7 +2,8 @@ import { reviveLead } from "./leadReset";
 import { checkLeadSoon } from "./existingLeads";
 import { prisma } from "./db";
 import { scrubText } from "./scrub";
-import { parseLeadEmail, type InboundEmail } from "./emailLead";
+import { isOurReply, parseLeadEmail, type InboundEmail } from "./emailLead";
+import { findLeadByContact } from "./mergeLeads";
 import { linkEarlierCalls } from "./earlierCalls";
 
 export type EmailIngestResult =
@@ -59,7 +60,7 @@ async function backdate(seen: { id: string; leadId: string | null; createdAt: Da
  */
 export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestResult> {
   if (email.messageId) {
-    const seen = await prisma.message.findFirst({ where: { channel: "email", direction: "in", providerId: email.messageId } });
+    const seen = await prisma.message.findFirst({ where: { channel: "email", providerId: email.messageId } });
     if (seen) {
       await backdate(seen, email.receivedAt ?? null);
       const booked = seen.leadId ? await linkRecentBooking(seen.leadId) : false;
@@ -69,10 +70,27 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
   const p = parseLeadEmail(email);
   if (!p.phone && !p.email) return { ok: true, status: "skipped", reason: "no phone or customer email found" };
 
-  const existing =
-    (p.phone && (await prisma.lead.findUnique({ where: { phone: p.phone } }))) ||
-    (p.email && (await prisma.lead.findUnique({ where: { email: p.email } }))) ||
-    null;
+  // The same person may have called too: match by phone, then email.
+  const existing = await findLeadByContact(p.phone, p.email);
+
+  // Our own answer to a lead: keep it on that lead as a sent email, never as a new lead.
+  if (isOurReply(email)) {
+    if (!existing) return { ok: true, status: "skipped", reason: "our own reply, no lead found" };
+    await prisma.message.create({
+      data: {
+        leadId: existing.id,
+        channel: "email",
+        direction: "out",
+        to: p.email ?? existing.email ?? "customer",
+        subject: email.subject.slice(0, 300) || null,
+        body: scrubText(email.text).slice(0, 20000),
+        status: "sent",
+        providerId: email.messageId,
+        ...(email.receivedAt ? { createdAt: email.receivedAt } : {}),
+      },
+    });
+    return { ok: true, status: "updated", leadId: existing.id };
+  }
 
   let leadId: string;
   if (existing) {

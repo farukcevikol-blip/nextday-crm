@@ -1,5 +1,6 @@
 import { checkLeadsAgainstLaunch27, markExistingCustomerLeadsAll, recheckExistingLeads } from "@/lib/existingLeads";
 import { linkEarlierCallsAll } from "@/lib/earlierCalls";
+import { repairEmailLeads } from "@/lib/repairEmailLeads";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { callScope } from "@/lib/zoom";
@@ -138,6 +139,12 @@ async function linkCalls() {
   redirect(`/debug?done=${encodeURIComponent(`Earlier Zoom calls put on ${r.leads} leads (${r.calls} calls)`)}`);
 }
 
+async function fixEmailLeads() {
+  "use server";
+  const r = await repairEmailLeads();
+  redirect(`/debug?done=${encodeURIComponent(`Read ${r.emails} lead emails again: ${r.merged} duplicate leads merged, ${r.fixed} leads corrected, ${r.replies} own replies marked as sent`)}`);
+}
+
 /** Show the leads hidden by "start Leads fresh" again, or hide them again. */
 async function toggleLeadReset() {
   "use server";
@@ -191,6 +198,7 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
         <form action={markExisting}><button type="submit">Mark leads of existing customers who booked (last 30 days)</button></form>
         <form action={toggleLeadReset}><button type="submit">{leadReset?.active ? "Show old leads again" : "Hide old leads (start fresh)"}</button></form>
         <form action={linkCalls}><button type="submit">Put earlier Zoom calls on leads (last 3 weeks)</button></form>
+        <form action={fixEmailLeads}><button type="submit">Fix email leads (merge duplicates, last 30 days)</button></form>
         <form action={scheduleSinceDec14}><button type="submit">Re-read Launch27 bookings since Dec 14 (prices, times)</button></form>
       </div>
       {matched.length > 0 && (

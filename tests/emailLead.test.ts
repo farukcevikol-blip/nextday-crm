@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeInboundEmail, parseLeadEmail, splitAddress } from "@/lib/emailLead";
+import { isOurReply, normalizeInboundEmail, parseLeadEmail, splitAddress } from "@/lib/emailLead";
+import { storedEmail } from "@/lib/repairEmailLeads";
 
 describe("email leads", () => {
   it("reads a website form email (Label: value)", () => {
@@ -72,5 +73,30 @@ describe("Zapier Gmail (unflattened) fields", () => {
     });
     expect(e).toMatchObject({ from: "info=monarcsoft.com@lc.monarcsoft.com", fromName: "Monarcsoft Marketing", messageId: "1a28445bc1463502" });
     expect(e.text).toContain("Phone: 7035550100");
+  });
+});
+
+describe("lead email whose lines run together (real format, fake data)", () => {
+  const quoted = "Test Person has just submitted his/her contact info and requested a quotation \nabout your Move in/Move outLead Info:\nService Type:Move in/Move outSquare \nFootage: 1001-1500 Sq FtName: Test Person\nEmail: test.person@yahoo.comPhone: \n7035550142Best Regards,\nMonarcsoft Marketing";
+  const expected = { name: "Test Person", email: "test.person@yahoo.com", phone: "+17035550142", service: "Move in/Move out" };
+
+  it("reads name, email, phone and service", () => {
+    expect(parseLeadEmail(normalizeInboundEmail({ from: "Monarcsoft Marketing <info@monarcsoft.com>", subject: "New Lead: Test Person", body_plain: quoted }))).toMatchObject(expected);
+    expect(parseLeadEmail(normalizeInboundEmail({ from: "info@monarcsoft.com", subject: "New Lead", body_plain: "Name: Test PersonEmail: test.person@yahoo.com\n\nPhone: 7035550142Best Regards," }))).toMatchObject({ name: "Test Person", email: "test.person@yahoo.com", phone: "+17035550142" });
+  });
+
+  it("knows our own reply from a customer's", () => {
+    const mail = (from: string, subject: string) => normalizeInboundEmail({ from, subject, body_plain: "Hi Test,\n\n" + quoted });
+    expect(isOurReply(mail("", "RE: New Lead: Test Person"))).toBe(true);
+    expect(isOurReply(mail("Next Day <info@nextdaycleaning.com>", "Re: New Lead: Test Person"))).toBe(true);
+    expect(isOurReply(mail("Test <test.person@yahoo.com>", "Re: New Lead: Test Person"))).toBe(false);
+    expect(isOurReply(mail("wordpress@nextdaycleaning.com", "New quote request"))).toBe(false);
+  });
+
+  it("reads a stored lead email again", () => {
+    const e = storedEmail("RE: New Lead", `Lead email (Monarcsoft) from unknown\n\nHi Test,\n\n${quoted}`)!;
+    expect(isOurReply(e)).toBe(true);
+    expect(parseLeadEmail(e)).toMatchObject(expected);
+    expect(storedEmail("x", "Lead email (Website form) from Jane <j@x.com>\nAddress: 1 Oak St\n\nHello")).toMatchObject({ from: "j@x.com", fromName: "Jane", text: "Hello" });
   });
 });

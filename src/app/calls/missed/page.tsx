@@ -1,8 +1,9 @@
 import { laterOf, leadsSince } from "@/lib/leadReset";
 import { prisma } from "@/lib/db";
-import { missedByCaller, missedCalls } from "@/lib/missedCalls";
+import { missedByCaller, missedCalls, type MissedCaller } from "@/lib/missedCalls";
 import { isDate, label } from "@/lib/calendar";
-import { formatPhone } from "@/lib/phone";
+import { L27_SYNC } from "@/lib/launch27Schedule";
+import { formatPhone, normalizePhone } from "@/lib/phone";
 import { parseRange } from "@/lib/dateRange";
 import { MissedCount } from "@/components/MissedCount";
 import { RangeForm } from "@/components/RangeForm";
@@ -28,11 +29,25 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
     const l = id ? leads.get(id) : undefined;
     return !!l && (l.status === "BOOKED" || l.status === "RECURRING");
   };
-  const bookedLeads = new Set(missed.filter((m) => isBooked(m.leadId)).map((m) => m.leadId));
   // One row per caller, however many times they called.
   const callers = missedByCaller(missed);
+  // Existing customers' bookings are not on their lead: match them by phone, made after the first missed call.
+  const phones = [...new Set(callers.map((c) => normalizePhone(c.fromNumber)).filter((x): x is string => !!x))];
+  const theirs = await prisma.booking.findMany({
+    where: { customer: { phone: { in: phones } }, createdBy: L27_SYNC, status: { not: "CANCELLED" }, createdAt: { gte: since } },
+    select: { createdAt: true, agent: { select: { name: true } }, customer: { select: { phone: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const bookingOf = (c: MissedCaller) => {
+    const l = c.leadId ? leads.get(c.leadId) : undefined;
+    if (l && isBooked(c.leadId)) return { at: l.bookedAt, agent: l.agent?.name, existing: false };
+    const b = theirs.find((x) => x.customer?.phone === normalizePhone(c.fromNumber) && x.createdAt >= c.times[c.times.length - 1]);
+    return b ? { at: b.createdAt, agent: b.agent?.name, existing: true } : null;
+  };
+  const rows = callers.map((c) => ({ ...c, booking: bookingOf(c) }));
+  const bookedCount = rows.filter((r) => r.booking).length;
   const onlyBooked = sp.booked === "1";
-  const shown = onlyBooked ? callers.filter((m) => isBooked(m.leadId)) : callers;
+  const shown = onlyBooked ? rows.filter((m) => m.booking) : rows;
   const agentIds = [...new Set(missed.map((m) => m.calledBackBy).filter((x): x is string => !!x))];
   const agents = new Map((await prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
   const backIds = missed.map((m) => m.calledBackCallId).filter((x): x is string => !!x);
@@ -54,7 +69,7 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
       </div>
       <p className="muted-s">
         Calls to the NextDay New line that no agent answered: <strong>{missed.length}</strong> from <strong>{callers.length}</strong> {callers.length === 1 ? "caller" : "callers"}. Callers not called back yet: <strong style={{ color: open ? "var(--danger)" : undefined }}>{open}</strong>.
-        {" "}Callers who booked: <strong style={{ color: "var(--brand)" }}>{bookedLeads.size}</strong> of {callers.length}.
+        {" "}Callers who booked: <strong style={{ color: "var(--brand)" }}>{bookedCount}</strong> of {callers.length}.
         {" "}
         {onlyBooked ? (
           <a href={`/calls/missed?${day ? `day=${day}` : qs}`}>Show all</a>
@@ -84,10 +99,11 @@ export default async function MissedCallsPage({ searchParams }: { searchParams: 
                 <td>{m.fromNumber ? <a href={`tel:${m.fromNumber}`}>{formatPhone(m.fromNumber)}</a> : "Unknown"}<MissedCount times={m.times} format={time} /></td>
                 <td>{m.leadId ? <a href={`/leads/${m.leadId}/texts`}>{leads.get(m.leadId)?.name || "Lead"}</a> : "–"}</td>
                 <td>
-                  {isBooked(m.leadId) ? (
+                  {m.booking ? (
                     <span style={{ color: "var(--brand)", fontWeight: 600 }}>
-                      ✓ Booked{leads.get(m.leadId!)?.bookedAt ? ` ${time(leads.get(m.leadId!)!.bookedAt!).split(",")[0]}` : ""}
-                      {leads.get(m.leadId!)?.agent?.name ? <span className="muted-s" style={{ fontWeight: 400 }}> · {leads.get(m.leadId!)!.agent!.name}</span> : null}
+                      ✓ Booked{m.booking.at ? ` ${time(m.booking.at).split(",")[0]}` : ""}
+                      {m.booking.agent ? <span className="muted-s" style={{ fontWeight: 400 }}> · {m.booking.agent}</span> : null}
+                      {m.booking.existing ? <span className="muted-s" style={{ fontWeight: 400 }}> · existing customer</span> : null}
                     </span>
                   ) : "–"}
                 </td>
