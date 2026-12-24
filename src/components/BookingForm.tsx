@@ -46,6 +46,7 @@ export type EditInfo = {
   id: string;
   status: "ACTIVE" | "CANCELLED" | "COMPLETED";
   recurring: boolean;
+  updatedAt: string;
 };
 
 const amt = (n: number | undefined) => (n == null || n === 0 ? "" : String(n));
@@ -128,7 +129,7 @@ export function BookingForm({
 
   return (
     <div className="bk">
-    <KeepForm id="bk-form" action={edit ? updateBooking : createBooking} className="bk-main">
+    <KeepForm id="bk-form" action={edit ? updateBooking : createBooking} draftVersion={edit?.updatedAt} className="bk-main">
       {edit && <input type="hidden" name="id" value={edit.id} />}
       {d.quoteId && <input type="hidden" name="quoteId" value={d.quoteId} />}
       {d.leadId && <input type="hidden" name="leadId" value={d.leadId} />}

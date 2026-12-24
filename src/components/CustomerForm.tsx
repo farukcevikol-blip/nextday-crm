@@ -3,10 +3,10 @@ import { saveCustomer } from "@/lib/customers";
 import { STATES } from "@/lib/bookingOptions";
 import { formatPhone } from "@/lib/phone";
 
-export function CustomerForm({ c }: { c?: { id: string; name: string | null; email: string | null; phone: string | null; address: string | null; city: string | null; state: string | null; zip: string | null; notes: string | null; active: boolean } }) {
+export function CustomerForm({ c }: { c?: { id: string; name: string | null; email: string | null; phone: string | null; address: string | null; city: string | null; state: string | null; zip: string | null; notes: string | null; active: boolean; updatedAt: Date } }) {
   const row = { display: "grid", gridTemplateColumns: "140px 1fr", gap: 12, alignItems: "center", marginBottom: 10 };
   return (
-    <KeepForm action={saveCustomer} className="card" style={{ maxWidth: 600, marginTop: 10 }}>
+    <KeepForm action={saveCustomer} draftVersion={c?.updatedAt.toISOString()} className="card" style={{ maxWidth: 600, marginTop: 10 }}>
       {c && <input type="hidden" name="id" value={c.id} />}
       <label style={row}>Name <input name="name" defaultValue={c?.name ?? ""} /></label>
       <label style={row}>Email <input name="email" type="email" defaultValue={c?.email ?? ""} /></label>
