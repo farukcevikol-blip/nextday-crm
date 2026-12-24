@@ -443,3 +443,8 @@ a.portal-row:hover { background: #f9fafb; text-decoration: none; }
   .pn-item { white-space: nowrap; padding: 10px 12px; font-size: 15px; gap: 8px; }
   .portal-main { overflow: visible; padding: 20px 16px 40px; }
 }
+
+/* "7 missed calls" next to a caller; opens the list of call times */
+.missed-count { margin-top: 4px; }
+.missed-count summary { cursor: pointer; }
+.missed-count ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }

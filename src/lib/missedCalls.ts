@@ -66,6 +66,28 @@ export function missedCalls(calls: CallRow[]): MissedCall[] {
   return out.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
 }
 
+/** One caller's missed calls: the newest one, plus the times of all of them (newest first). */
+export type MissedCaller = MissedCall & { times: Date[] };
+
+/**
+ * One row per phone number, newest missed call first. The call-back shown is the one after the newest
+ * missed call, so someone who called again after our call back is "not called back" again.
+ * Calls with no caller number stay separate.
+ */
+export function missedByCaller(missed: MissedCall[]): MissedCaller[] {
+  const callers = new Map<string, MissedCaller>();
+  for (const m of [...missed].sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())) {
+    const k = normalizePhone(m.fromNumber) ?? m.key;
+    const c = callers.get(k);
+    if (!c) callers.set(k, { ...m, times: [m.startedAt] });
+    else {
+      c.times.push(m.startedAt);
+      c.leadId ??= m.leadId;
+    }
+  }
+  return [...callers.values()];
+}
+
 export type MissedDay = { day: string; missed: number; callers: number; notCalledBack: number };
 
 /** Missed calls per Eastern day, newest first. Callers = distinct numbers. */

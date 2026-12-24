@@ -2,7 +2,8 @@ import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import type { LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { missedCalls } from "@/lib/missedCalls";
+import { MissedCount } from "@/components/MissedCount";
+import { missedByCaller, missedCalls } from "@/lib/missedCalls";
 import { todayEastern, addDays } from "@/lib/calendar";
 import { easternMidnight } from "@/lib/dateRange";
 import { formatPhone, normalizePhone } from "@/lib/phone";
@@ -57,8 +58,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     .filter((l) => !l.last || l.last < start)
     .sort((a, b) => (a.last?.getTime() ?? 0) - (b.last?.getTime() ?? 0));
 
-  // Missed calls today; not called back yet first.
-  const missed = missedCalls(calls).sort((a, b) => Number(!!a.calledBackAt) - Number(!!b.calledBackAt) || b.startedAt.getTime() - a.startedAt.getTime());
+  // Missed calls today, one row per caller; not called back yet first.
+  const missed = missedByCaller(missedCalls(calls)).sort((a, b) => Number(!!a.calledBackAt) - Number(!!b.calledBackAt) || b.startedAt.getTime() - a.startedAt.getTime());
   const missedLeadIds = [...new Set(missed.map((m) => m.leadId).filter((x): x is string => !!x))];
   const missedLeads = new Map((await prisma.lead.findMany({ where: { id: { in: missedLeadIds } }, select: { id: true, name: true } })).map((l) => [l.id, l.name]));
   const openMissed = missed.filter((m) => !m.calledBackAt).length;
@@ -116,13 +117,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <h2 id="missed">Missed calls today <span className="count">{missed.length}</span></h2>
       {missed.length === 0 ? <div className="card empty">No missed calls today.</div> : (
         <table>
-          <thead><tr><th>Time</th><th>Caller</th><th>Phone</th><th>Called back</th></tr></thead>
+          <thead><tr><th>Last call</th><th>Caller</th><th>Phone</th><th>Called back</th></tr></thead>
           <tbody>
             {missed.map((m) => (
               <tr key={m.key} className={m.calledBackAt ? "row-done" : ""}>
                 <td>{time(m.startedAt)}</td>
                 <td>{m.leadId ? <a href={`/leads/${m.leadId}`}>{missedLeads.get(m.leadId) ?? "Lead"}</a> : <span className="muted-s">Unknown</span>}</td>
-                <td>{tel(m.fromNumber)}</td>
+                <td>{tel(m.fromNumber)}<MissedCount times={m.times} format={time} /></td>
                 <td>{m.calledBackAt ? <span className="badge BOOKED">✓ {time(m.calledBackAt)}</span> : <span className="badge LOST">Call back</span>}</td>
               </tr>
             ))}
