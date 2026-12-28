@@ -2,6 +2,7 @@ import { after } from "next/server";
 import type { LeadSource, LeadStatus } from "@prisma/client";
 import { prisma } from "./db";
 import { launch27CustomerBefore, launch27Login } from "./launch27Api";
+import { phonesInText } from "./phone";
 
 /** Same value as launch27Schedule's L27_SYNC (kept here to avoid a circular import). */
 const L27_SYNC = "launch27";
@@ -30,6 +31,39 @@ export async function markExistingCustomerLead(c: { phone?: string | null; email
   });
   for (const l of leads) await markExisting(l);
   return leads.length;
+}
+
+/**
+ * One person books, another one calls: e.g. a realtor books in Launch27 and the home owner's number
+ * is only in the booking notes. An open lead whose phone is in the notes of a booking made within
+ * 30 days of it is that booking's contact, not a new lead (the booking is counted on its own).
+ * `leadId`: check only this lead.
+ */
+export async function markLeadsInBookingNotes(leadId?: string) {
+  const since = new Date(Date.now() - LOOKBACK_DAYS * 864e5);
+  const leads = await prisma.lead.findMany({
+    where: { ...(leadId ? { id: leadId } : {}), phone: { not: null }, status: { in: [...OPEN] }, createdAt: { gte: since }, bookings: { none: {} } },
+    select: { id: true, phone: true, createdAt: true, status: true, source: true },
+  });
+  if (leads.length === 0) return 0;
+  const bookings = await prisma.booking.findMany({
+    where: { createdAt: { gte: new Date(since.getTime() - LOOKBACK_DAYS * 864e5) }, status: { not: "CANCELLED" }, OR: [{ notes: { not: null } }, { customerNotes: { not: null } }] },
+    select: { createdAt: true, notes: true, customerNotes: true, customer: { select: { phone: true } } },
+  });
+  const madeAt = new Map<string, number[]>(); // phone in the notes -> when those bookings were made
+  for (const b of bookings) {
+    for (const p of phonesInText(`${b.notes ?? ""}\n${b.customerNotes ?? ""}`)) {
+      if (p === b.customer?.phone) continue; // their own booking: linked to the lead elsewhere
+      madeAt.set(p, [...(madeAt.get(p) ?? []), b.createdAt.getTime()]);
+    }
+  }
+  let marked = 0;
+  for (const l of leads) {
+    if (!madeAt.get(l.phone!)?.some((t) => Math.abs(t - l.createdAt.getTime()) <= LOOKBACK_DAYS * 864e5)) continue;
+    await markExisting(l);
+    marked++;
+  }
+  return marked;
 }
 
 /** Repair: existing customers' Launch27 bookings of the last 30 days → their open leads. */
@@ -86,6 +120,7 @@ export async function checkLeadsAgainstLaunch27(opts: { deadlineMs?: number; all
 export async function checkLeadNow(leadId: string) {
   const l = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, phone: true, email: true, createdAt: true, status: true, source: true, existingCheckedAt: true } });
   if (!l || l.existingCheckedAt || !(l.phone || l.email)) return false;
+  if (await markLeadsInBookingNotes(l.id)) return true;
   const token = await launch27Login();
   const existing = await launch27CustomerBefore(token, l, l.createdAt);
   if (existing && l.status !== "SPAM") await markExisting(l);

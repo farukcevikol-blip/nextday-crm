@@ -8,6 +8,12 @@ export function normalizePhone(input: string | null | undefined): string | null 
   return null;
 }
 
+/** US phone numbers written inside free text (booking notes), as E.164. */
+export function phonesInText(text: string | null | undefined): string[] {
+  const found = (text ?? "").match(/(?<![\d-])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-]?)\d{3}[\s.-]?\d{4}(?![\d-])/g) ?? [];
+  return [...new Set(found.map((x) => normalizePhone(x)).filter((x): x is string => !!x))];
+}
+
 export function normalizeEmail(input: string | null | undefined): string | null {
   const e = input?.trim().toLowerCase();
   return e && e.includes("@") ? e : null;

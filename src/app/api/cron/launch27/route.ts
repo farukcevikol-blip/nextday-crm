@@ -1,5 +1,5 @@
 import { launch27ApiConfigured, syncLaunch27FromApi } from "@/lib/launch27Api";
-import { checkLeadsAgainstLaunch27 } from "@/lib/existingLeads";
+import { checkLeadsAgainstLaunch27, markLeadsInBookingNotes } from "@/lib/existingLeads";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -15,7 +15,9 @@ export async function GET(req: Request) {
     const sync = await syncLaunch27FromApi({ deadlineMs: 200_000 });
     // New leads: already a Launch27 customer? Then not a new lead.
     const existing = await checkLeadsAgainstLaunch27({ deadlineMs: 40_000, limit: 60 }).catch((e) => ({ error: String(e) }));
-    return Response.json({ ok: true, ...sync, existing });
+    // Leads whose phone is in a booking's notes (someone else booked for them).
+    const inNotes = await markLeadsInBookingNotes().catch((e) => ({ error: String(e) }));
+    return Response.json({ ok: true, ...sync, existing, inNotes });
   } catch (e) {
     return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) });
   }
