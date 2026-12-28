@@ -22,6 +22,7 @@ export async function mergeBareLead(fromId: string, toId: string): Promise<boole
     await tx.call.updateMany(move);
     await tx.recording.updateMany(move);
     await tx.customer.updateMany(move);
+    await tx.leadNote.updateMany(move);
     await tx.lead.delete({ where: { id: fromId } }); // first: name / email are taken over below, email is unique
     await tx.lead.update({
       where: { id: toId },

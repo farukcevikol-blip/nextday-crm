@@ -330,7 +330,7 @@ export async function reprocessZoomEvents() {
   // Rebuild everything Zoom created: calls, recordings, and leads that Launch27 never touched.
   await prisma.recording.deleteMany({});
   await prisma.call.deleteMany({});
-  await prisma.lead.deleteMany({ where: { status: "NEW", launch27QuoteId: null, bookings: { none: {} } } });
+  await prisma.lead.deleteMany({ where: { status: "NEW", launch27QuoteId: null, bookings: { none: {} }, notes: { none: {} } } });
   let calls = 0;
   let recordings = 0;
   for (const e of events) {

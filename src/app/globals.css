@@ -238,6 +238,17 @@ a.convert-btn.big { padding: 10px 18px; font-size: 15px; }
 .lead-field:hover .pen { opacity: 1; }
 .lead-field-input { width: 180px; padding: 5px 8px; font-size: 14px; }
 .lead-field-error { color: #b42318; font-size: 12px; }
+.lead-note { display: flex; align-items: center; gap: 6px; max-width: 190px; background: none; border: none; padding: 2px 4px; margin: -2px -4px; font-weight: 400; font-size: 14px; color: inherit; text-align: left; border-radius: 6px; cursor: pointer; }
+.lead-note:hover { background: #f2f4f7; }
+.lead-note.empty { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.lead-note-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lead-note-count { flex: none; background: #fffaeb; border: 1px solid #fedf89; color: #93370d; border-radius: 999px; padding: 0 7px; font-size: 12px; font-weight: 600; }
+.modal.lead-notes { max-width: 560px; }
+.lead-notes-body { padding: 16px 24px 24px; }
+.lead-notes-body textarea { width: 100%; box-sizing: border-box; }
+.lead-notes-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+.lead-notes-list { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lead-notes-list li { background: #fffaeb; border: 1px solid #fedf89; border-radius: 10px; padding: 10px 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .email-item summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; flex-wrap: wrap; }
 .email-item summary::-webkit-details-marker { display: none; }
 .cust-contact { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
