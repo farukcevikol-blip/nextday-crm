@@ -2,6 +2,7 @@ import { after } from "next/server";
 import type { LeadSource, LeadStatus } from "@prisma/client";
 import { prisma } from "./db";
 import { launch27CustomerBefore, launch27Login } from "./launch27Api";
+import { launch27NewCustomer } from "./leadBookings";
 import { phonesInText } from "./phone";
 
 /** Same value as launch27Schedule's L27_SYNC (kept here to avoid a circular import). */
@@ -36,34 +37,44 @@ export async function markExistingCustomerLead(c: { phone?: string | null; email
 /**
  * One person books, another one calls: e.g. a realtor books in Launch27 and the home owner's number
  * is only in the booking notes. An open lead whose phone is in the notes of a booking made within
- * 30 days of it is that booking's contact, not a new lead (the booking is counted on its own).
+ * 30 days of it is Booked. The booking is linked to the lead so it is counted once; when it already
+ * belongs to another lead, or its customer is an existing one, only the lead's status changes
+ * (no bookedAt = not one more new booking on the dashboard).
  * `leadId`: check only this lead.
  */
-export async function markLeadsInBookingNotes(leadId?: string) {
+export async function bookLeadsInBookingNotes(leadId?: string) {
   const since = new Date(Date.now() - LOOKBACK_DAYS * 864e5);
   const leads = await prisma.lead.findMany({
     where: { ...(leadId ? { id: leadId } : {}), phone: { not: null }, status: { in: [...OPEN] }, createdAt: { gte: since }, bookings: { none: {} } },
-    select: { id: true, phone: true, createdAt: true, status: true, source: true },
+    select: { id: true, phone: true, createdAt: true, agentId: true },
+    orderBy: { createdAt: "asc" },
   });
   if (leads.length === 0) return 0;
   const bookings = await prisma.booking.findMany({
     where: { createdAt: { gte: new Date(since.getTime() - LOOKBACK_DAYS * 864e5) }, status: { not: "CANCELLED" }, OR: [{ notes: { not: null } }, { customerNotes: { not: null } }] },
-    select: { createdAt: true, notes: true, customerNotes: true, customer: { select: { phone: true } } },
+    select: { id: true, launch27Id: true, leadId: true, agentId: true, createdAt: true, notes: true, customerNotes: true, customer: { select: { phone: true } } },
+    orderBy: { createdAt: "desc" },
   });
-  const madeAt = new Map<string, number[]>(); // phone in the notes -> when those bookings were made
+  const byPhone = new Map<string, typeof bookings>(); // phone in the notes -> those bookings, newest first
   for (const b of bookings) {
     for (const p of phonesInText(`${b.notes ?? ""}\n${b.customerNotes ?? ""}`)) {
       if (p === b.customer?.phone) continue; // their own booking: linked to the lead elsewhere
-      madeAt.set(p, [...(madeAt.get(p) ?? []), b.createdAt.getTime()]);
+      byPhone.set(p, [...(byPhone.get(p) ?? []), b]);
     }
   }
-  let marked = 0;
+  let booked = 0;
   for (const l of leads) {
-    if (!madeAt.get(l.phone!)?.some((t) => Math.abs(t - l.createdAt.getTime()) <= LOOKBACK_DAYS * 864e5)) continue;
-    await markExisting(l);
-    marked++;
+    const b = byPhone.get(l.phone!)?.find((x) => Math.abs(x.createdAt.getTime() - l.createdAt.getTime()) <= LOOKBACK_DAYS * 864e5);
+    if (!b) continue;
+    const link = !b.leadId && !(b.launch27Id && (await launch27NewCustomer(b.launch27Id)) === false);
+    if (link) {
+      await prisma.booking.update({ where: { id: b.id }, data: { leadId: l.id, agentId: b.agentId ?? l.agentId } });
+      b.leadId = l.id;
+    }
+    await prisma.lead.update({ where: { id: l.id }, data: { status: "BOOKED", existingCheckedAt: new Date(), ...(link ? { bookedAt: b.createdAt } : {}) } });
+    booked++;
   }
-  return marked;
+  return booked;
 }
 
 /** Repair: existing customers' Launch27 bookings of the last 30 days → their open leads. */
@@ -120,7 +131,7 @@ export async function checkLeadsAgainstLaunch27(opts: { deadlineMs?: number; all
 export async function checkLeadNow(leadId: string) {
   const l = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, phone: true, email: true, createdAt: true, status: true, source: true, existingCheckedAt: true } });
   if (!l || l.existingCheckedAt || !(l.phone || l.email)) return false;
-  if (await markLeadsInBookingNotes(l.id)) return true;
+  if (await bookLeadsInBookingNotes(l.id)) return false;
   const token = await launch27Login();
   const existing = await launch27CustomerBefore(token, l, l.createdAt);
   if (existing && l.status !== "SPAM") await markExisting(l);
