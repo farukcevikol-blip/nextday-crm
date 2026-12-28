@@ -58,6 +58,13 @@ model User {
   createdAt      DateTime  @default(now())
 }
 
+/// The sign-up link admins send to agents (/join/<token>). One at a time; no row = no link.
+model JoinLink {
+  id        String   @id @default("default")
+  token     String
+  expiresAt DateTime
+}
+
 model Agent {
   id           String      @id @default(cuid())
   name         String

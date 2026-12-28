@@ -46,10 +46,10 @@ export async function middleware(req: NextRequest) {
   // Only this file says who is signed in: drop these headers if the browser sent them.
   const h = new Headers(req.headers);
   for (const k of ["x-crm-user-id", "x-crm-user-name", "x-crm-user-role"]) h.delete(k);
-  // Webhooks, cron jobs (own secret), the customer pages (/q/<token> quotes, /r/<token> ratings) and the login page are public.
+  // Webhooks, cron jobs (own secret), the customer pages (/q/<token> quotes, /r/<token> ratings), the agents' sign-up link (/join/<token>) and the login page are public.
   if (
     path.startsWith("/api/webhooks/") || path.startsWith("/q/") || path.startsWith("/r/") || path.startsWith("/api/cron/") ||
-    path === "/login" || path === "/api/login" || path.startsWith("/legal/") || path.startsWith("/u/")
+    path === "/login" || path === "/api/login" || path.startsWith("/legal/") || path.startsWith("/u/") || path.startsWith("/join/")
   ) return NextResponse.next({ request: { headers: h } });
   if (!process.env.ADMIN_USER || !process.env.ADMIN_PASSWORD) return new NextResponse("ADMIN_USER / ADMIN_PASSWORD not set", { status: 500 });
 
