@@ -66,6 +66,7 @@ p { line-height: 1.5; }
 .badge.FOLLOW_UP, .badge.FOLLOW_UP_1, .status-select.FOLLOW_UP_1 { background: #fffaeb; color: #b54708; }
 .badge.FOLLOW_UP_2, .status-select.FOLLOW_UP_2 { background: #fef0c7; color: #93370d; }
 .badge.FOLLOW_UP_3, .status-select.FOLLOW_UP_3 { background: #fedf89; color: #7a2e0e; }
+.status-select.EXISTING_CUSTOMER, .badge.EXISTING_CUSTOMER { background: #e6f6f4; color: #0e7569; }
 .status-select.BOOKED, .badge.BOOKED { background: #ecfdf3; color: #067647; }
 .status-select.LOST, .badge.LOST { background: #fef3f2; color: #b42318; }
 .status-select.SPAM, .badge.SPAM { background: #f2f4f7; color: #667085; }
