@@ -109,6 +109,9 @@ export async function createQuote(form: FormData): Promise<FormProblem | void> {
     },
   });
 
+  // The state box always has a value, so it only counts next to a typed address.
+  const typed = { address: str(form, "address"), city: str(form, "city"), zip: str(form, "zip") };
+  const where = typed.address || typed.city || typed.zip ? { ...typed, state: str(form, "state") } : null;
   const sd = str(form, "serviceDate");
   const quote = await prisma.quote.create({
     data: {
@@ -120,13 +123,16 @@ export async function createQuote(form: FormData): Promise<FormProblem | void> {
       bedrooms: int(form, "bedrooms"),
       bathrooms: int(form, "bathrooms"),
       serviceDate: sd ? new Date(`${sd}T00:00:00Z`) : null,
+      ...where,
       price,
       notes: str(form, "notes"),
       token: randomBytes(12).toString("base64url"),
     },
   });
   await saveFiles(quote.id, files);
-  await ensureCustomer(lead.id);
+  const customerId = await ensureCustomer(lead.id);
+  // A quote can be for another home, so it never replaces an address the customer already has.
+  if (where?.address) await prisma.customer.updateMany({ where: { id: customerId, OR: [{ address: null }, { address: "" }] }, data: where });
   await deliver(quote.id, { email: wantEmail, sms: wantSms });
   revalidatePath("/quotes");
   revalidatePath("/leads");

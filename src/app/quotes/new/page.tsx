@@ -4,6 +4,7 @@ import { createQuote } from "@/lib/quotes";
 import { KeepForm } from "@/components/KeepForm";
 import { FilePicker } from "@/components/FilePicker";
 import { emailConfigured, smsConfigured } from "@/lib/messaging";
+import { AddressFields } from "@/components/AddressFields";
 import { QuotePackage } from "@/components/QuotePackage";
 import { usualPackagePrices } from "@/lib/packagePrices";
 
@@ -35,6 +36,7 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
         <label style={row}>Name <input style={input} name="name" defaultValue={lead?.name ?? ""} /></label>
         <label style={row}>Phone <input style={input} name="phone" defaultValue={lead?.phone ?? ""} placeholder="(703) 555-0123" /></label>
         <label style={row}>Email <input style={input} name="email" type="email" defaultValue={lead?.email ?? ""} /></label>
+        <AddressFields google={!!process.env.GOOGLE_PLACES_KEY} />
         {!lead && (
           <label style={row}>
             How did they find us?

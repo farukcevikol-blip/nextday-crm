@@ -271,6 +271,10 @@ model Quote {
   bedrooms    Int?
   bathrooms   Int?
   serviceDate DateTime?
+  address     String?
+  city        String?
+  state       String?
+  zip         String?
   price       Decimal           @db.Decimal(10, 2)
   notes       String?
   token       String            @unique // secret part of the customer link /q/<token>

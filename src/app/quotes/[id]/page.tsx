@@ -5,6 +5,7 @@ import { dateToDay, label, minutesLabel } from "@/lib/calendar";
 import { addAttachments, deleteAttachment, resendQuote } from "@/lib/quotes";
 import { FilePicker } from "@/components/FilePicker";
 import { attachmentUrl, formatSize, isImage } from "@/lib/attachments";
+import { addressLine } from "@/lib/geocode";
 import { toView } from "@/lib/quoteView";
 import { quoteEmail, quoteSms, formatDate } from "@/lib/quoteTemplates";
 
@@ -39,6 +40,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         {q.serviceDate && ` · ${formatDate(q.serviceDate)}`} · Agent: {q.agent?.name ?? "–"}
       </p>
       <p>Phone: {q.lead.phone ?? "–"} · Email: {q.lead.email ?? "–"} {q.lead.smsOptOut && <strong style={{ color: "var(--danger)" }}>· opted out of texts</strong>}</p>
+      {addressLine(q) && <p>Address: {addressLine(q)}</p>}
 
       <p>
         Customer link: <a href={view.link ?? "#"} target="_blank">{view.link}</a> ·{" "}

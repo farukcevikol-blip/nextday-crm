@@ -3,8 +3,8 @@ export type Role = "ADMIN" | "STAFF" | "AGENT";
 /** The menu pages an agent login has (user's list). Everything not named in this file is closed to agents. */
 export const AGENT_MENU = ["/", "/today", "/leads", "/customers", "/bookings", "/quotes", "/scheduler"];
 
-// Lists that open from those pages (dashboard numbers, the search box), plus the audio player and sign out.
-const AGENT_ALSO = ["/search", "/calls", "/texts", "/api/recordings", "/api/logout"];
+// Lists that open from those pages (dashboard numbers, the search box), plus the audio player, address search and sign out.
+const AGENT_ALSO = ["/search", "/calls", "/texts", "/api/recordings", "/api/addresses", "/api/logout"];
 // Under an open page, but not for agents: whole-list downloads and the Launch27 import.
 const AGENT_CLOSED = ["/customers/export", "/bookings/export", "/bookings/import"];
 
