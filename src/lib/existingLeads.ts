@@ -38,15 +38,14 @@ export async function markExistingCustomerLead(c: { phone?: string | null; email
  * One person books, another one calls: e.g. a realtor books in Launch27 and the home owner's number
  * is only in the booking notes. An open lead whose phone is in the notes of a booking made within
  * 30 days of it is Booked. The booking is linked to the lead so it is counted once; when it already
- * belongs to another lead, or its customer is an existing one, only the lead's status changes
- * (no bookedAt = not one more new booking on the dashboard).
+ * belongs to another lead, or its customer is an existing one, the lead counts as an existing client.
  * `leadId`: check only this lead.
  */
 export async function bookLeadsInBookingNotes(leadId?: string) {
   const since = new Date(Date.now() - LOOKBACK_DAYS * 864e5);
   const leads = await prisma.lead.findMany({
     where: { ...(leadId ? { id: leadId } : {}), phone: { not: null }, status: { in: [...OPEN] }, createdAt: { gte: since }, bookings: { none: {} } },
-    select: { id: true, phone: true, createdAt: true, agentId: true },
+    select: { id: true, phone: true, createdAt: true, agentId: true, status: true, source: true },
     orderBy: { createdAt: "asc" },
   });
   if (leads.length === 0) return 0;
@@ -70,8 +69,8 @@ export async function bookLeadsInBookingNotes(leadId?: string) {
     if (link) {
       await prisma.booking.update({ where: { id: b.id }, data: { leadId: l.id, agentId: b.agentId ?? l.agentId } });
       b.leadId = l.id;
-    }
-    await prisma.lead.update({ where: { id: l.id }, data: { status: "BOOKED", existingCheckedAt: new Date(), ...(link ? { bookedAt: b.createdAt } : {}) } });
+      await prisma.lead.update({ where: { id: l.id }, data: { status: "BOOKED", bookedAt: b.createdAt, existingCheckedAt: new Date() } });
+    } else await markExisting(l);
     booked++;
   }
   return booked;

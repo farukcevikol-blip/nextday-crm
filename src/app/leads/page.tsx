@@ -1,5 +1,4 @@
 import { laterOf, leadsSince } from "@/lib/leadReset";
-import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
 import { isGoogleRelay } from "@/lib/googleRequest";
@@ -35,8 +34,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const reset = await leadsSince(); // "start Leads fresh": older leads are hidden
   const leads = await prisma.lead.findMany({
     where: {
-      // Spam leads are hidden unless the Spam filter is picked.
-      ...(status ? { status } : { status: { notIn: NOT_LEAD_STATUSES } }),
+      // Spam leads are hidden unless the Spam filter is picked. Existing clients are booked too.
+      status: status === "BOOKED" ? { in: ["BOOKED", "EXISTING_CUSTOMER"] } : status ?? { not: "SPAM" },
       ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
       ...(range ? { createdAt: { gte: laterOf(range.since, reset), lt: range.until } } : reset ? { createdAt: { gte: reset } } : {}),
     },
@@ -72,6 +71,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       if (v && m.leadId) typed.set(m.leadId, v);
     }
   }
+  // Existing clients are listed, but never counted as new leads.
+  const existing = leads.filter((l) => l.status === "EXISTING_CUSTOMER").length;
   return (
     <>
       <h1>Leads</h1>
@@ -82,7 +83,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       )}
       {range && (
         <p className="muted-s">
-          New leads {range.days === 1 ? "today" : range.days ? `in the last ${range.days} days` : `from ${label(range.from!, { month: "short", day: "numeric" })} to ${label(range.to!, { month: "short", day: "numeric" })}`}: <strong>{leads.length}</strong> · <a href={`/?${range.qs}`}>← Dashboard</a> · <a href="/leads">Show all leads</a>
+          New leads {range.days === 1 ? "today" : range.days ? `in the last ${range.days} days` : `from ${label(range.from!, { month: "short", day: "numeric" })} to ${label(range.to!, { month: "short", day: "numeric" })}`}: <strong>{leads.length - existing}</strong>{existing > 0 && ` + ${existing} existing client${existing === 1 ? "" : "s"}, not counted`} · <a href={`/?${range.qs}`}>← Dashboard</a> · <a href="/leads">Show all leads</a>
         </p>
       )}
       <div style={{ marginBottom: 12 }}>
