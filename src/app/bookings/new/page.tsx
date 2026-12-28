@@ -19,6 +19,7 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
   const leadId = sp.lead ?? customer?.leadId;
   const lead = quote?.lead ?? (leadId ? await prisma.lead.findUnique({ where: { id: leadId } }) : null);
   const who = lead ?? customer;
+  const home = quote?.address ? quote : customer;
   const [firstName, ...rest] = (who?.name ?? "").split(/\s+/);
   const d: BookingDefaults = again ? bookingDefaults(again, again.customer ?? again.lead, true) : {
     quoteId: quote?.id,
@@ -28,10 +29,10 @@ export default async function NewBooking({ searchParams }: { searchParams: Promi
     firstName: firstName || undefined,
     lastName: rest.join(" ") || undefined,
     phone: who?.phone ? formatPhone(who.phone) : undefined,
-    address: customer?.address ?? undefined,
-    city: customer?.city ?? undefined,
-    state: customer?.state ?? undefined,
-    zip: customer?.zip ?? undefined,
+    address: home?.address ?? undefined,
+    city: home?.city ?? undefined,
+    state: home?.state ?? undefined,
+    zip: home?.zip ?? undefined,
     frequency: frequencyFor(quote?.frequency),
     serviceType: typeForService(quote?.package ?? quote?.service ?? lead?.serviceType),
     package: quote?.package ?? undefined,

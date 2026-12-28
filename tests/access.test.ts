@@ -10,7 +10,7 @@ describe("agent logins", () => {
   it.each([
     "/", "/today", "/leads", "/leads/x/texts", "/customers", "/customers/new", "/customers/x/emails", "/bookings", "/bookings/new", "/bookings/existing",
     "/bookings/x", "/quotes", "/quotes/x/book", "/scheduler", "/search?q=a", "/calls?dir=in", "/calls/missed", "/texts", "/agents/all/bookings",
-    "/recordings?lead=x", "/api/recordings/x", "/api/logout",
+    "/recordings?lead=x", "/api/recordings/x", "/api/addresses?q=a", "/api/logout",
   ])("open %s", (u) => expect(may(u)).toBe(true));
 
   it.each([
