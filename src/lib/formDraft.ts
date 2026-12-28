@@ -7,7 +7,7 @@ export type Draft = { fields: Record<string, string | boolean>; files: boolean }
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const isField = (e: Element): e is Field =>
-  (e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement) && !!e.name && e.type !== "hidden";
+  (e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement) && !!e.name && e.type !== "hidden" && e.type !== "password"; // passwords are never stored
 const fieldsOf = (form: HTMLFormElement) => Array.from(form.elements).filter(isField);
 
 export function saveDraft(key: string, form: HTMLFormElement) {
