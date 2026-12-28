@@ -129,8 +129,8 @@ export function AddressFields({ google }: { google: boolean }) {
       </div>
       <div style={row}>
         <span>City / State / Zip</span>
-        <span style={{ display: "flex", gap: 8 }}>
-          <input ref={city} name="city" aria-label="City" style={{ flex: 1, minWidth: 0 }} />
+        <span style={{ display: "flex", gap: 8, minWidth: 0 }}>
+          <input ref={city} name="city" aria-label="City" style={{ flex: 1, width: 0, minWidth: 0 }} />
           <select ref={state} name="state" aria-label="State" defaultValue="VA">{STATES.map((s) => <option key={s}>{s}</option>)}</select>
           <input ref={zip} name="zip" aria-label="Zip" inputMode="numeric" style={{ width: 90 }} />
         </span>
