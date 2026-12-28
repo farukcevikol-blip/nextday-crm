@@ -5,7 +5,7 @@ import { requireAdmin } from "./currentUser";
 import { MIN_PASSWORD, hashPassword } from "./passwords";
 
 const back = (msg: string, ok = true): never => redirect(`/settings/users?${ok ? "ok" : "error"}=${encodeURIComponent(msg)}`);
-const role = (v: FormDataEntryValue | null) => (v === "ADMIN" ? "ADMIN" : "STAFF");
+const role = (v: FormDataEntryValue | null) => (v === "ADMIN" || v === "STAFF" ? v : "AGENT");
 
 export async function createUser(form: FormData) {
   await requireAdmin();

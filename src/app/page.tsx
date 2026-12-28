@@ -14,7 +14,7 @@ const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)}%
 const usd = (v: number | null) => (v === null ? "–" : `$${v.toLocaleString("en-US")}`);
 const cell = { textAlign: "right" as const };
 
-export default async function KpiPage({ searchParams }: { searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
+export default async function KpiPage({ searchParams }: { searchParams: Promise<{ denied?: string; days?: string; from?: string; to?: string }> }) {
   const sp = await searchParams;
   // The dashboard opens on Today (user); other ranges via the buttons.
   const range = parseRange({ ...sp, days: sp.days ?? "1" });
@@ -102,6 +102,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <h1>Dashboard</h1>
+      {sp.denied && <p style={{ color: "var(--danger)", fontWeight: 600 }}>Your login can't open that page. Ask an admin if you need it.</p>}
       {reset && reset > range.since && (
         <p className="muted-s">
           Counting from {reset.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.

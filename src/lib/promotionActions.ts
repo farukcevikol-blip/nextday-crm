@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { requireStaff } from "@/lib/currentUser";
 import { sendEmailBatch, sendSms } from "@/lib/messaging";
 import { smsAllowedNow } from "@/lib/quoteTemplates";
 import { leadFromUnsubToken, promoEmail, promoSms, promotionAudience } from "@/lib/promotions";
@@ -10,6 +11,7 @@ const back = (msg: string, type = "email") => redirect(`/promotions?type=${encod
 
 /** Staff: send a deal to every non-recurring lead that may be contacted on the chosen channel(s). */
 export async function sendPromotion(form: FormData) {
+  await requireStaff();
   const name = String(form.get("name") ?? "").trim().slice(0, 120);
   const channel = String(form.get("channel") ?? "email");
   const subject = String(form.get("subject") ?? "").trim().slice(0, 200);

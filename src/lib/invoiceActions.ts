@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { requireStaff } from "@/lib/currentUser";
 import { dateToDay, label, minutesLabel } from "@/lib/calendar";
 import { createAndSendInvoice, ensureQbCustomer, getInvoice, qbDisconnect, sendInvoiceAgain } from "@/lib/quickbooks";
 import { customerForBooking } from "@/lib/invoiceHelpers";
@@ -85,6 +86,7 @@ async function syncInvoice(id: string, qbInvoiceId: string, paidAt: Date | null)
 }
 
 export async function disconnectQuickBooks() {
+  await requireStaff();
   await qbDisconnect();
   revalidatePath("/settings/quickbooks");
   redirect("/settings/quickbooks");

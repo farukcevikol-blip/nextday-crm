@@ -41,6 +41,7 @@ enum BookingStatus {
 enum UserRole {
   ADMIN // can add / remove users
   STAFF
+  AGENT // call center: only the pages in src/lib/access.ts
 }
 
 /** CRM login. The ADMIN_USER / ADMIN_PASSWORD login from Vercel always works too (owner, admin). */

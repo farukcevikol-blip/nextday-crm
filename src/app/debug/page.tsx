@@ -3,6 +3,7 @@ import { linkEarlierCallsAll } from "@/lib/earlierCalls";
 import { repairEmailLeads } from "@/lib/repairEmailLeads";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { requireAdmin } from "@/lib/currentUser";
 import { callScope } from "@/lib/zoom";
 import { reprocessZoomEvents } from "@/lib/ingest";
 import { backfillDirectCalls, retryDirectCalls } from "@/lib/directCalls";
@@ -41,6 +42,7 @@ function rows(e: { event: string | null; body: unknown; createdAt: Date }) {
 /** Last raw webhook payloads, for troubleshooting integrations. */
 async function reprocess() {
   "use server";
+  await requireAdmin();
   let msg: string;
   try {
     const r = await reprocessZoomEvents();
@@ -53,24 +55,28 @@ async function reprocess() {
 
 async function retryDirect() {
   "use server";
+  await requireAdmin();
   const n = await retryDirectCalls();
   redirect(`/debug?done=${encodeURIComponent(`Checked ${n} direct-line calls`)}`);
 }
 
 async function backfillDirect() {
   "use server";
+  await requireAdmin();
   const n = await backfillDirectCalls();
   redirect(`/debug?done=${encodeURIComponent(`Checked ${n} past direct-line calls (last 7 days)`)}`);
 }
 
 async function scheduleSinceDec14() {
   "use server";
+  await requireAdmin();
   const r = await backfillLaunch27Schedule(new Date("2026-12-14T05:00:00Z"));
   redirect(`/debug?done=${encodeURIComponent(`Launch27 bookings since Dec 14 re-read (prices, times, teams): ${r.created} added, ${r.updated} updated, ${r.skipped} skipped`)}`);
 }
 
 async function repairBackfill() {
   "use server";
+  await requireAdmin();
   let msg: string;
   try {
     const r = await repairLaunch27Backfill();
@@ -83,6 +89,7 @@ async function repairBackfill() {
 
 async function recheckRepeats() {
   "use server";
+  await requireAdmin();
   let msg: string;
   try {
     const r = await repairLaunch27Backfill({ flagsOnly: true });
@@ -95,6 +102,7 @@ async function recheckRepeats() {
 
 async function readLaunch27Now() {
   "use server";
+  await requireAdmin();
   let msg: string;
   if (!launch27ApiConfigured()) msg = "Launch27 login not set: add LAUNCH27_EMAIL and LAUNCH27_PASSWORD in Vercel, then redeploy";
   else {
@@ -111,36 +119,42 @@ async function readLaunch27Now() {
 
 async function linkBookedLeads() {
   "use server";
+  await requireAdmin();
   const r = await linkAllLaunch27Bookings();
   redirect(`/debug?done=${encodeURIComponent(`Checked ${r.checked} leads: ${r.linked} were booked in Launch27 → now Booked`)}`);
 }
 
 async function markExisting() {
   "use server";
+  await requireAdmin();
   const r = await markExistingCustomerLeadsAll();
   redirect(`/debug?done=${encodeURIComponent(`Checked ${r.bookings} existing-customer bookings: ${r.leads} leads → Booked, source Existing`)}`);
 }
 
 async function checkExisting() {
   "use server";
+  await requireAdmin();
   const r = await checkLeadsAgainstLaunch27({ deadlineMs: 240_000 });
   redirect(`/debug?done=${encodeURIComponent(`Checked ${r.checked} leads in Launch27: ${r.existing} existing customers${r.left ? `, ${r.left} left (press again)` : ""}${r.errors ? `, ${r.errors} errors` : ""}`)}`);
 }
 
 async function recheckExisting() {
   "use server";
+  await requireAdmin();
   const r = await recheckExistingLeads({ deadlineMs: 240_000 });
   redirect(`/debug?done=${encodeURIComponent(`Re-checked ${r.checked} Existing customer leads: ${r.restored} were not → status given back, ${r.stillExisting} still existing${r.left ? `, ${r.left} left (press again)` : ""}`)}`);
 }
 
 async function linkCalls() {
   "use server";
+  await requireAdmin();
   const r = await linkEarlierCallsAll();
   redirect(`/debug?done=${encodeURIComponent(`Earlier Zoom calls put on ${r.leads} leads (${r.calls} calls)`)}`);
 }
 
 async function fixEmailLeads() {
   "use server";
+  await requireAdmin();
   const r = await repairEmailLeads();
   redirect(`/debug?done=${encodeURIComponent(`Read ${r.emails} lead emails again: ${r.merged} duplicate leads merged, ${r.fixed} leads corrected, ${r.replies} own replies marked as sent`)}`);
 }
@@ -148,6 +162,7 @@ async function fixEmailLeads() {
 /** Show the leads hidden by "start Leads fresh" again, or hide them again. */
 async function toggleLeadReset() {
   "use server";
+  await requireAdmin();
   const r = await prisma.leadReset.findUnique({ where: { id: "default" } });
   if (r) await prisma.leadReset.update({ where: { id: "default" }, data: { active: !r.active } });
   redirect(`/debug?done=${encodeURIComponent(!r ? "No Leads start date is set" : r.active ? "Old leads are shown again" : "Old leads are hidden again")}`);
@@ -155,6 +170,7 @@ async function toggleLeadReset() {
 
 async function scheduleToday() {
   "use server";
+  await requireAdmin();
   const r = await backfillLaunch27Schedule(easternMidnight(todayEastern()));
   redirect(`/debug?done=${encodeURIComponent(`Launch27 bookings today: ${r.created} added to scheduler, ${r.updated} updated, ${r.skipped} skipped`)}`);
 }

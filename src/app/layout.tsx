@@ -19,7 +19,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <small>CRM</small>
             </a>
             <CreateMenu />
-            <Suspense><Nav isAdmin={me?.role === "ADMIN"} /></Suspense>
+            <Suspense><Nav role={me?.role} /></Suspense>
             <form method="post" action="/api/logout" className="logout"><button type="submit" className="link-btn">Sign out</button></form>
           </aside>
           <div className="main">
