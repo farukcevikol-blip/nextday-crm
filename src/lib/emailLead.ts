@@ -1,6 +1,7 @@
 import type { LeadSource } from "@prisma/client";
 import { normalizeEmail, normalizePhone } from "./phone";
 import { mapSource } from "./launch27";
+import { isGoogleRelay, parseGoogleRequest } from "./googleRequest";
 
 /**
  * Lead emails that arrive at info@nextdaycleaning.com (website form, Yelp, Angi, Thumbtack...)
@@ -12,6 +13,7 @@ export type InboundEmail = {
   from: string | null; // sender address
   fromName: string | null;
   replyTo: string | null;
+  to?: string | null; // first recipient (our replies: the customer)
   subject: string;
   text: string;
   messageId: string | null;
@@ -26,6 +28,7 @@ export type ParsedLead = {
   service: string | null;
   source: LeadSource;
   sourceLabel: string; // e.g. "Yelp", "Website form"
+  notNew?: boolean; // a later message of a conversation: belongs to an existing lead, never opens one
 };
 
 const str = (v: unknown): string | null => {
@@ -93,11 +96,14 @@ export function normalizeInboundEmail(body: Record<string, unknown>): InboundEma
   const fromRaw = pick(body, ["from.email", "from", "from__email", "from_email", "sender", "From", "raw.payload.headers.From"]);
   const fromSplit = splitAddress(fromRaw);
   const html = pick(body, ["body_html", "body.html", "html", "HtmlBody", "body-html"]);
-  const text = pick(body, ["body_plain", "body.plain", "text", "plain", "TextBody", "body-plain", "body", "stripped-text"]) ?? (html ? htmlToText(html) : "");
+  const plain = pick(body, ["body_plain", "body.plain", "text", "plain", "TextBody", "body-plain", "body", "stripped-text"]) ?? (html ? htmlToText(html) : "");
+  // Google's plain copy varies; its HTML has the labels in a fixed order.
+  const text = html && isGoogleRelay(fromSplit.email) ? htmlToText(html) : plain;
   return {
     from: fromSplit.email,
     fromName: pick(body, ["from.name", "from__name", "from_name", "FromName"]) ?? fromSplit.name,
     replyTo: splitAddress(pick(body, ["reply_to.email", "reply_to", "reply_to__email", "replyTo", "ReplyTo", "Reply-To"])).email,
+    to: splitAddress(pick(body, ["to.email", "to", "To"])?.split(/,(?![^"]*"[^"]*$)/)[0] ?? null).email,
     subject: pick(body, ["subject", "Subject"]) ?? "",
     text: text.replace(/\r\n?/g, "\n").slice(0, 20000),
     // Gmail's own message id first: stable for the same email, so a re-sent email is not added twice.
@@ -124,7 +130,7 @@ function isCustomerEmail(e: string | null): e is string {
 export function splitGluedLabels(text: string): string {
   return text
     .replace(/(?<=\S)Square\s+Footage:/g, "\nSquare Footage:")
-    .replace(/(?<=\S)(?<!First|Last|Full|Middle|Company|Business|User)(Lead Info:|Service Type:|Name:|Email:|Phone:|Best Regards)/g, "\n$1");
+    .replace(/(?<=\S)(?<!First|Last|Full|Middle|Company|Business|User|Street|Service|Home)(Lead Info:|Service Type:|Name:|Email:|Phone:|Address:|Message:|Best Regards)/g, "\n$1");
 }
 
 /**
@@ -177,7 +183,15 @@ export function badPhone(text: string): string | null {
   return v && /\d{3}/.test(v) && !normalizePhone(v) ? v.slice(0, 30) : null;
 }
 
+function parseGoogleLead(email: InboundEmail): ParsedLead {
+  const g = parseGoogleRequest(email.subject, email.text);
+  // Customers often write their number in a message: then calls and Launch27 can be matched.
+  const phone = [...(g?.message ?? "").matchAll(PHONE_RE)].map((m) => normalizePhone(m[0])).find(Boolean) ?? null;
+  return { name: g?.name ?? null, phone, email: email.from, address: g?.location ?? null, service: g?.service ?? null, source: "GOOGLE", sourceLabel: "Google message", notNew: !g?.isNew };
+}
+
 export function parseLeadEmail(email: InboundEmail): ParsedLead {
+  if (isGoogleRelay(email.from)) return parseGoogleLead(email);
   const text = splitGluedLabels(email.text);
   const first = labeled(text, /^(first name|first)$/i);
   const last = labeled(text, /^(last name|last|surname)$/i);

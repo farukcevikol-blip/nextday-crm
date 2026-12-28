@@ -2,7 +2,7 @@ import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import { prisma } from "@/lib/db";
 import { computeAgentKpis, conversionBySource } from "@/lib/kpi";
-import { missedCalls } from "@/lib/missedCalls";
+import { callersPerDay, missedCalls } from "@/lib/missedCalls";
 import { parseRange } from "@/lib/dateRange";
 import { RangeForm } from "@/components/RangeForm";
 import { launch27OnlyBookings } from "@/lib/existingBookings";
@@ -78,6 +78,9 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   // Incoming = answered calls on the NextDay New line; outgoing = calls agents made to leads.
   const incoming = calls.filter((c) => c.direction === "inbound");
   const outgoing = calls.filter((c) => c.direction === "outbound");
+  // Cards count a customer who calls several times in a day once (user rule); agents' rows count every call.
+  const incomingCallers = callersPerDay(incoming.map((c) => ({ key: c.id, phone: c.fromNumber, startedAt: c.startedAt })));
+  const missedCallers = callersPerDay(missed.map((m) => ({ key: m.key, phone: m.fromNumber, startedAt: m.startedAt })));
   const countBy = (list: typeof calls) => {
     const m = new Map<string, number>();
     for (const c of list) if (c.agentId) m.set(c.agentId, (m.get(c.agentId) ?? 0) + 1);
@@ -90,6 +93,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const existingBy = new Map<string, number>();
   for (const x of existing) if (x.agentId) existingBy.set(x.agentId, (existingBy.get(x.agentId) ?? 0) + 1);
   const existingRevenue = existing.reduce((sum, x) => sum + (x.amount ?? 0), 0);
+  // Existing customers who wrote or called in this period: not new leads, shown under the number.
+  const existingLeads = await prisma.lead.count({ where: { createdAt: when, status: "EXISTING_CUSTOMER" } });
   const active = b.filter((x) => x.status !== "CANCELLED");
   const totalBookings = active.length;
   const totalRevenue = active.reduce((sum, x) => sum + (x.amount ?? 0), 0);
@@ -111,14 +116,14 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <RangeForm action="/" from={range.from} to={range.to} />
       </div>
       <div className="stats">
-        <a href={`/leads?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New leads</div><div className="value">{leads.length}</div></a>
+        <a href={`/leads?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New leads</div><div className="value">{leads.length}</div>{existingLeads > 0 && <div className="muted-s">+ {existingLeads} existing customer{existingLeads === 1 ? "" : "s"}, not counted</div>}</a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">New customer bookings</div><div className="value">{totalBookings}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Conversion</div><div className="value">{pct(prospects.length ? totalBookings / prospects.length : null)}</div></a>
         <a href={`/agents/all/bookings?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Revenue (new customers)</div><div className="value">{usd(totalRevenue)}</div></a>
         <a href={`/bookings/existing?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Existing customer bookings</div><div className="value">{existing.length}</div><div className="muted-s">{usd(Math.round(existingRevenue))}</div></a>
-        <a href={`/calls?dir=in&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Incoming calls (answered)</div><div className="value">{incoming.length}</div></a>
+        <a href={`/calls?dir=in&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Incoming calls (answered)</div><div className="value">{incomingCallers}</div>{incoming.length > incomingCallers && <div className="muted-s">{incoming.length} calls in total</div>}</a>
         <a href={`/calls?dir=out&${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Outgoing calls</div><div className="value">{outgoing.length}</div></a>
-        <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "var(--danger)" : undefined }}>{missed.length}</div></a>
+        <a href={`/calls/missed?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Missed calls</div><div className="value" style={{ color: missed.length ? "var(--danger)" : undefined }}>{missedCallers}</div>{missed.length > missedCallers && <div className="muted-s">{missed.length} calls in total</div>}</a>
         <a href={`/texts?${qs}`} className="stat" style={{ color: "inherit", textDecoration: "none" }}><div className="label">Texts sent</div><div className="value">{textsTotal}</div></a>
       </div>
       <h2>Agent performance</h2>

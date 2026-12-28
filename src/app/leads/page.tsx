@@ -2,6 +2,7 @@ import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import { prisma } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
+import { isGoogleRelay } from "@/lib/googleRequest";
 import { badPhone } from "@/lib/emailLead";
 import type { LeadStatus } from "@prisma/client";
 import { LEAD_STATUSES, isLeadStatus } from "@/lib/leadStatus";
@@ -103,7 +104,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <td style={{ whiteSpace: "nowrap" }}>{l.createdAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}</td>
               <td style={cell}><LeadField key={`n${l.name}`} id={l.id} field="name" value={l.name} placeholder="Add name" bold /></td>
               <td style={{ whiteSpace: "nowrap" }}>{l.phone ? formatPhone(l.phone) : <LeadField key={`p${typed.get(l.id) ?? ""}`} id={l.id} field="phone" value={null} draft={typed.get(l.id)} placeholder="Add phone" />}</td>
-              <td style={cell}><LeadField key={`e${l.email}`} id={l.id} field="email" value={l.email} placeholder="Add email" /></td>
+              <td style={cell}>
+                {isGoogleRelay(l.email) && <div className="muted-s" title={l.email!}>Google message</div>}
+                <LeadField key={`e${l.email}`} id={l.id} field="email" value={isGoogleRelay(l.email) ? null : l.email} placeholder="Add email" />
+              </td>
               <td style={cell}><SourceSelect key={l.source} id={l.id} source={l.source} /></td>
               <td style={cell}><StatusSelect key={l.status} id={l.id} status={l.status} /></td>
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>

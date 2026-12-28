@@ -2,6 +2,7 @@ import { reviveLead } from "./leadReset";
 import { checkLeadSoon } from "./existingLeads";
 import { prisma } from "./db";
 import { scrubText } from "./scrub";
+import { isGoogleRelay, parseGoogleRequest } from "./googleRequest";
 import { isOurReply, parseLeadEmail, type InboundEmail } from "./emailLead";
 import { findLeadByContact } from "./mergeLeads";
 import { linkEarlierCalls } from "./earlierCalls";
@@ -68,13 +69,14 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
     }
   }
   const p = parseLeadEmail(email);
-  if (!p.phone && !p.email) return { ok: true, status: "skipped", reason: "no phone or customer email found" };
+  const ours = isOurReply(email);
+  if (!p.phone && !p.email && !(ours && email.to)) return { ok: true, status: "skipped", reason: "no phone or customer email found" };
 
   // The same person may have called too: match by phone, then email.
-  const existing = await findLeadByContact(p.phone, p.email);
+  const existing = (await findLeadByContact(p.phone, p.email)) ?? (ours && email.to ? await prisma.lead.findUnique({ where: { email: email.to } }) : null);
 
   // Our own answer to a lead: keep it on that lead as a sent email, never as a new lead.
-  if (isOurReply(email)) {
+  if (ours) {
     if (!existing) return { ok: true, status: "skipped", reason: "our own reply, no lead found" };
     await prisma.message.create({
       data: {
@@ -92,6 +94,10 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
     return { ok: true, status: "updated", leadId: existing.id };
   }
 
+  if (p.notNew && !existing) return { ok: true, status: "skipped", reason: "message of a conversation without a lead" };
+  // Google emails: keep only what the customer wrote, not the email's design text.
+  const text = isGoogleRelay(email.from) ? (parseGoogleRequest(email.subject, email.text)?.message ?? email.text) : email.text;
+
   let leadId: string;
   if (existing) {
     // Fill gaps only; the email address may belong to another lead (unique), so check first.
@@ -104,9 +110,11 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
         email: emailFree ? p.email : undefined,
         phone: phoneFree ? p.phone : undefined,
         serviceType: existing.serviceType ?? p.service ?? undefined,
+        ...(phoneFree || emailFree ? { existingCheckedAt: null } : {}),
       },
     });
     leadId = existing.id;
+    if (phoneFree || emailFree) checkLeadSoon(existing.id); // look up the new phone / email in Launch27
   } else {
     const lead = await prisma.lead.create({
       data: { name: p.name, phone: p.phone, email: p.email, source: p.source, serviceType: p.service, ...(email.receivedAt ? { createdAt: email.receivedAt } : {}) },
@@ -122,8 +130,9 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
     select: { id: true, body: true },
     orderBy: { createdAt: "asc" },
   });
-  const textKey = scrubText(email.text).slice(0, 2000);
-  const copies = same.filter((m) => m.body.includes(textKey.slice(0, 500)));
+  const textKey = scrubText(text).slice(0, 2000);
+  // Short chat messages ("Yes") repeat: for Google only the message id tells copies apart.
+  const copies = isGoogleRelay(email.from) ? [] : same.filter((m) => m.body.includes(textKey.slice(0, 500)));
   if (copies.length > 0) {
     if (copies.length > 1) await prisma.message.deleteMany({ where: { id: { in: copies.slice(1).map((m) => m.id) } } });
     const booked = await linkRecentBooking(leadId);
@@ -141,7 +150,7 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
       direction: "in",
       to: "info@nextdaycleaning.com",
       subject,
-      body: scrubText(`${header}\n\n${email.text}`).slice(0, 20000),
+      body: scrubText(`${header}\n\n${text}`).slice(0, 20000),
       status: "received",
       providerId: email.messageId,
       ...(email.receivedAt ? { createdAt: email.receivedAt } : {}),

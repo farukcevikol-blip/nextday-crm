@@ -4,18 +4,26 @@ export function gmailLeadScript(url: string): string {
   return `// Next Day Cleaning CRM: send lead emails from this Gmail to the CRM every 5 minutes.
 // Run "setup" once. It signs in with this Google account (info@), no password or key inside.
 const CRM_URL = ${JSON.stringify(url)};
-// Same search the Zapier zap used. Add more senders later, e.g. (from:monarcsoft.com OR from:yelp.com)
-const SEARCH = 'from:monarcsoft.com subject:"New Lead"';
+// Lead emails: website forms (two kinds) and Google Local Services messages. { a b } means a OR b.
+const SEARCH = '{(from:monarcsoft.com subject:"New Lead") (from:info@nextdaycleaning.com subject:"New Lead by") (from:awexpress.google.com subject:"new request")}';
 const LABEL = "crm-sent";
 
 function sendLeadsToCrm() {
   const label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
-  const threads = GmailApp.search(SEARCH + " newer_than:10d -label:" + LABEL, 0, 50);
+  const props = PropertiesService.getScriptProperties();
+  const started = Date.now();
+  const lastRun = Number(props.getProperty("lastRun") || started);
+  const newThreads = GmailApp.search(SEARCH + " newer_than:10d -label:" + LABEL, 0, 50);
+  // Conversations already sent: only their messages since the last run (10 min overlap; the CRM drops copies).
+  const known = GmailApp.search(SEARCH + " newer_than:2d label:" + LABEL, 0, 50);
+  let allOk = true;
   const token = ScriptApp.getIdentityToken();
   let sent = 0;
-  threads.forEach(function (t) {
+  newThreads.concat(known).forEach(function (t, i) {
+    const isNew = i < newThreads.length;
     let ok = true;
     t.getMessages().forEach(function (m) {
+      if (!isNew && m.getDate().getTime() < lastRun - 10 * 60000) return;
       const res = UrlFetchApp.fetch(CRM_URL, {
         method: "post",
         contentType: "application/json",
@@ -24,6 +32,7 @@ function sendLeadsToCrm() {
         payload: JSON.stringify({
           id: m.getId(),
           from: m.getFrom(),
+          to: m.getTo(),
           reply_to: m.getReplyTo(),
           subject: m.getSubject(),
           body_plain: m.getPlainBody(),
@@ -35,8 +44,10 @@ function sendLeadsToCrm() {
       if (res.getResponseCode() >= 300) { ok = false; console.log("CRM answered " + res.getResponseCode() + ": " + res.getContentText()); }
       else sent++;
     });
-    if (ok) t.addLabel(label); // sent: not sent again
+    if (ok && isNew) t.addLabel(label); // sent: not sent again
+    if (!ok) allOk = false;
   });
+  if (allOk) props.setProperty("lastRun", String(started));
   console.log("Sent " + sent + " email(s) to the CRM");
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, classify, guessLine, legLine, parseCallLegs, parseSms, type LineInfo } from "@/lib/callReport";
+import { aggregate, classify, companyInbound, guessLine, legLine, parseCallLegs, parseSms, type LineInfo } from "@/lib/callReport";
 
 const ev = (event: string, user: string, r: Record<string, unknown>) => ({ event, payload: { object: { user_id: user, call_logs: [r] } } });
 
@@ -57,5 +57,30 @@ describe("call report texts and companies", () => {
     const agg = aggregate(legs, lines, new Set(), new Map([["+17035550002", { company: "Next Day Cleaning", kind: "existing" }]]));
     expect(agg.byAgentCompanyKind.get("u1|Next Day Cleaning|existing")?.outCalls).toBe(1);
     expect(classify(legs[0], lines.get("n:+12026157744"), new Set())).toEqual({ company: "Next Day Cleaning", kind: "general" });
+  });
+});
+
+describe("company boxes", () => {
+  const call = (id: string, customerNumber: string | null, at: string, kind?: string) => ({ id, company: "Next Day Cleaning", customerNumber, startedAt: new Date(at), kind });
+  it("counts a customer who calls several times in a day once", () => {
+    const ci = companyInbound([
+      call("1", "+17035550001", "2026-12-24T12:14:00Z", "new"),
+      call("2", "+17035550001", "2026-12-24T12:16:00Z", "new"),
+      call("3", "+17035550001", "2026-12-24T12:18:00Z"),
+      call("4", "+17035550001", "2026-12-25T12:14:00Z", "new"), // next day counts again
+      call("5", null, "2026-12-24T12:14:00Z"),
+      call("6", null, "2026-12-24T12:14:00Z"),
+    ]).get("Next Day Cleaning")!;
+    expect([ci.inbound.size, ci.newAns.size, ci.existingAns.size, ci.calls]).toEqual([4, 2, 0, 6]);
+  });
+  it("counts someone who reached both lines by the first one that day", () => {
+    const boxes = (first: string, second: string) => {
+      const a = call("1", "+17035550002", "2026-12-24T13:46:00Z", first);
+      const b = call("2", "+17035550002", "2026-12-24T13:47:00Z", second);
+      const ci = companyInbound([b, a]).get("Next Day Cleaning")!; // newest first, like the database
+      return [ci.inbound.size, ci.newAns.size, ci.existingAns.size];
+    };
+    expect(boxes("existing", "new")).toEqual([1, 0, 1]); // nobody picked up on Existing
+    expect(boxes("new", "existing")).toEqual([1, 1, 0]);
   });
 });
