@@ -1,6 +1,7 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
+import { AGENT_MENU, type Role } from "@/lib/access";
 
 const icon = (d: ReactNode) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">{d}</svg>
@@ -33,7 +34,11 @@ const REPORT_SUB = [
 ];
 const under = (path: string, href: string) => path === href || path.startsWith((href === "/teams/performance" ? "/teams" : href) + "/") || (href === "/teams/performance" && path === "/teams");
 
-export function Nav({ isAdmin = false }: { isAdmin?: boolean }) {
+export function Nav({ role }: { role?: Role }) {
+  const isAdmin = role === "ADMIN";
+  const isAgent = role === "AGENT";
+  const links = isAgent ? LINKS.filter((l) => AGENT_MENU.includes(l.href)) : LINKS;
+  const bookingSub = isAgent ? BOOKING_SUB.filter((s) => s.href !== "/bookings/export") : BOOKING_SUB;
   const path = usePathname();
   const params = useSearchParams();
   const onBookings = path === "/bookings";
@@ -41,22 +46,22 @@ export function Nav({ isAdmin = false }: { isAdmin?: boolean }) {
   const active = (href: string) => (href === "/" ? path === "/" : href === "/reports" ? inReports : path === href || (path.startsWith(href + "/") && !path.startsWith("/quotes/new")));
   return (
     <nav className="nav">
-      {LINKS.map((l) => (
+      {links.map((l) => (
         <a key={l.href} href={l.href} className={active(l.href) ? "active" : ""}>
           {l.icon}
           {l.label}
         </a>
       )).flatMap((el, i) =>
-        LINKS[i].href === "/bookings" && path.startsWith("/bookings")
-          ? [el, ...BOOKING_SUB.map((s) => {
+        links[i].href === "/bookings" && path.startsWith("/bookings")
+          ? [el, ...bookingSub.map((s) => {
               const on = onBookings && (s.href.includes("cancelled") ? params.get("view") === "cancelled" : s.href === "/bookings" && params.get("view") !== "cancelled");
               return <a key={s.href} href={s.href} className={`sub${on ? " active" : ""}`}>{s.label}</a>;
             })]
-          : LINKS[i].href === "/reports" && inReports
+          : links[i].href === "/reports" && inReports
             ? [el, ...REPORT_SUB.map((s) => <a key={s.href} href={s.href} className={`sub${under(path, s.href) ? " active" : ""}`}>{s.label}</a>)]
             : [el],
       )}
-      <hr />
+      {!isAgent && <hr />}
       {isAdmin && (
         <a href="/debug" className={path === "/debug" ? "active" : ""}>
           {icon(<><path d="M12 8v4l2.5 2.5" /><circle cx="12" cy="12" r="9" /></>)}
@@ -75,10 +80,10 @@ export function Nav({ isAdmin = false }: { isAdmin?: boolean }) {
           Email leads
         </a>
       )}
-      <a href="/settings/quickbooks" className={path.startsWith("/settings/quickbooks") ? "active" : ""}>
+      {!isAgent && <a href="/settings/quickbooks" className={path.startsWith("/settings/quickbooks") ? "active" : ""}>
         {icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></>)}
         QuickBooks
-      </a>
+      </a>}
     </nav>
   );
 }

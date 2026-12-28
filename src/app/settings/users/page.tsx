@@ -7,7 +7,9 @@ export const dynamic = "force-dynamic";
 
 const fmt = (d: Date | null) => (d ? d.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }) : "never");
 
-/** Admins add people, choose Admin or Staff, change passwords and turn logins off. */
+const ROLE_OPTIONS = <><option value="AGENT">Agent</option><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></>;
+
+/** Admins add people, choose Agent, Staff or Admin, change passwords and turn logins off. */
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const sp = await searchParams;
   const me = await currentUser();
@@ -18,8 +20,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     <>
       <h1>Users</h1>
       <p className="muted-s">
-        Everyone signs in with their own username and password. <strong>Admin</strong> can also open this page and the Event log;
-        <strong> Staff</strong> can use everything else. Turning a login off signs that person out right away.
+        Everyone signs in with their own username and password. <strong>Agent</strong> sees only Dashboard, Today, Leads, Customers, Bookings, Quotes and Scheduler.
+        <strong> Staff</strong> also sees Promotions, Reports and QuickBooks. <strong>Admin</strong> sees everything, including this page and the Event log. Turning a login off signs that person out right away.
       </p>
       {sp.ok && <p style={{ color: "var(--brand-dark)", fontWeight: 600 }}>✓ {sp.ok}</p>}
       {sp.error && <p style={{ color: "var(--danger)", fontWeight: 600 }}>⚠️ {sp.error}</p>}
@@ -31,7 +33,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           <label>Username<input name="username" required placeholder="jane" autoComplete="off" data-1p-ignore data-lpignore="true" /></label>
           <label>Password<input name="password" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" placeholder={`at least ${MIN_PASSWORD} characters`} /></label>
           <label>Access
-            <select name="role" defaultValue="STAFF"><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select>
+            <select name="role" defaultValue="AGENT">{ROLE_OPTIONS}</select>
           </label>
           <button type="submit" className="btn">Add</button>
         </form>
@@ -51,7 +53,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <td>
                 <form action={setUserRole}>
                   <input type="hidden" name="id" value={u.id} />
-                  <select name="role" defaultValue={u.role}><option value="STAFF">Staff</option><option value="ADMIN">Admin</option></select>
+                  <select key={u.role} name="role" defaultValue={u.role}>{ROLE_OPTIONS}</select>
                   <button type="submit" className="link-btn" style={{ marginLeft: 6 }}>Save</button>
                 </form>
               </td>

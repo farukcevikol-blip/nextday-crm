@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { currentUser } from "@/lib/currentUser";
 import { rateBooking } from "@/lib/bookings";
 import { BookingForm } from "@/components/BookingForm";
 import { bookingDefaults } from "@/lib/bookingDefaults";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 const money = (v: unknown) => (v == null ? "–" : `$${Number(v).toFixed(2)}`);
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ invoice?: string; invoiceError?: string; saved?: string }> }) {
+  const isAgent = (await currentUser())?.role === "AGENT";
   const { id } = await params;
   const sp = await searchParams;
   const b = await prisma.booking.findUnique({ where: { id }, include: { lead: true, customer: true, agent: true, team: true } });
@@ -88,7 +90,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
                 )}
               </>
             ) : !qb ? (
-              <p className="muted-s"><a href="/settings/quickbooks">Connect QuickBooks</a> to send an invoice for this booking.</p>
+              <p className="muted-s">{isAgent ? "Ask the office to connect QuickBooks" : <a href="/settings/quickbooks">Connect QuickBooks</a>} to send an invoice for this booking.</p>
             ) : b.status === "CANCELLED" && b.cancelFee == null ? (
               <p className="muted-s">Booking is cancelled.</p>
             ) : (

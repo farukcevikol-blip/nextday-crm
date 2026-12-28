@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { currentUser } from "@/lib/currentUser";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export default async function RecordingsPage({
   searchParams: Promise<{ lead?: string; agent?: string }>;
 }) {
   const { lead, agent } = await searchParams;
+  const isAgent = (await currentUser())?.role === "AGENT";
   const recs = await prisma.recording.findMany({
     where: { ...(lead ? { leadId: lead } : {}), ...(agent ? { agentId: agent } : {}) },
     include: { agent: true, lead: true },
@@ -20,7 +22,7 @@ export default async function RecordingsPage({
   return (
     <>
       <h1>Call recordings</h1>
-      {(lead || agent) && <p><a href="/recordings">Show all</a></p>}
+      {(lead || agent) && !isAgent && <p><a href="/recordings">Show all</a></p>}
       {recs.length === 0 && <p>No recordings yet. They appear here a few minutes after a recorded call ends.</p>}
       <table>
         <thead>

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { requireStaff } from "@/lib/currentUser";
 import { formatPhone } from "@/lib/phone";
 import { backfillCallLegs, COMPANIES, KINDS, syncZoomCallHistory, syncZoomSms } from "@/lib/callReport";
 import { addDays, todayEastern } from "@/lib/calendar";
@@ -10,6 +11,7 @@ export const maxDuration = 300;
 
 async function saveLine(form: FormData) {
   "use server";
+  await requireStaff();
   const key = String(form.get("key") ?? "");
   const company = String(form.get("company") ?? "").trim() || null;
   const kind = String(form.get("kind") ?? "") || null;
@@ -19,6 +21,7 @@ async function saveLine(form: FormData) {
 
 async function loadPast() {
   "use server";
+  await requireStaff();
   let msg: string;
   try {
     msg = `Loaded ${await backfillCallLegs()} past call legs`;
@@ -30,6 +33,7 @@ async function loadPast() {
 
 async function syncZoom() {
   "use server";
+  await requireStaff();
   let msg: string;
   try {
     const today = todayEastern();
@@ -43,6 +47,7 @@ async function syncZoom() {
 
 async function syncTexts() {
   "use server";
+  await requireStaff();
   let msg: string;
   try {
     const today = todayEastern();

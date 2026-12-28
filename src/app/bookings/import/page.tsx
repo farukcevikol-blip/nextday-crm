@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { requireStaff } from "@/lib/currentUser";
 import { importLaunch27Rows, type L27Row } from "@/lib/launch27Import";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,7 @@ export const maxDuration = 300;
 
 async function runImport(form: FormData) {
   "use server";
+  await requireStaff();
   const file = form.get("file");
   let rows: L27Row[] = [];
   try {

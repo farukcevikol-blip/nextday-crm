@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { requireStaff } from "@/lib/currentUser";
 import { formatPhone, normalizePhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ async function guard(fn: () => Promise<unknown>) {
 
 async function addTeam(form: FormData) {
   "use server";
+  await requireStaff();
   const name = val(form, "name");
   if (!name) return;
   const count = await prisma.team.count();
@@ -32,6 +34,7 @@ async function addTeam(form: FormData) {
 
 async function saveTeam(form: FormData) {
   "use server";
+  await requireStaff();
   const name = val(form, "name");
   if (!name) return;
   await guard(() =>
@@ -46,6 +49,7 @@ async function saveTeam(form: FormData) {
 
 async function toggleTeam(form: FormData) {
   "use server";
+  await requireStaff();
   const t = await prisma.team.findUnique({ where: { id: String(form.get("id")) } });
   if (t) await prisma.team.update({ where: { id: t.id }, data: { active: !t.active } });
   revalidatePath("/teams");
@@ -54,6 +58,7 @@ async function toggleTeam(form: FormData) {
 
 async function addMember(form: FormData) {
   "use server";
+  await requireStaff();
   const name = val(form, "name");
   if (!name) return;
   await prisma.teamMember.create({
@@ -65,6 +70,7 @@ async function addMember(form: FormData) {
 
 async function removeMember(form: FormData) {
   "use server";
+  await requireStaff();
   await prisma.teamMember.delete({ where: { id: String(form.get("id")) } }).catch(() => null);
   revalidatePath("/teams");
   redirect("/teams");

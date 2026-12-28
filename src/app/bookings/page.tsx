@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { currentUser } from "@/lib/currentUser";
 import { FILTERS, bookingWhere } from "@/lib/bookingList";
 import { dateToDay, minutesLabel } from "@/lib/calendar";
 import { formatPhone } from "@/lib/phone";
@@ -18,6 +19,7 @@ function when(d: Date | null, start: number | null, dur: number | null) {
 }
 
 export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ view?: string; filter?: string; page?: string }> }) {
+  const isAgent = (await currentUser())?.role === "AGENT";
   const sp = await searchParams;
   const view = sp.view === "cancelled" ? "cancelled" : "active";
   const filter = FILTERS.some((f) => f.value === sp.filter) ? sp.filter! : "all";
@@ -44,8 +46,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       </h1>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
         {view === "active" && <BookingFilter value={filter} />}
-        <a href={`/bookings/export?${new URLSearchParams({ view, filter })}`} className="bk-btn back" style={{ padding: "9px 16px", fontSize: 14 }}>Download CSV</a>
-        <a href="/bookings/import" className="bk-btn back" style={{ padding: "9px 16px", fontSize: 14 }}>Import from Launch27</a>
+        {!isAgent && <a href={`/bookings/export?${new URLSearchParams({ view, filter })}`} className="bk-btn back" style={{ padding: "9px 16px", fontSize: 14 }}>Download CSV</a>}
+        {!isAgent && <a href="/bookings/import" className="bk-btn back" style={{ padding: "9px 16px", fontSize: 14 }}>Import from Launch27</a>}
         <a href="/bookings/new" className="bk-btn" style={{ padding: "9px 16px", fontSize: 14, background: "var(--brand)" }}>＋ New Booking</a>
         <div className="pills" style={{ margin: "0 0 0 auto" }}>
           <a href={link(1)}>«</a>

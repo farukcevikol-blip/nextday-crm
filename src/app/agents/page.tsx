@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { requireStaff } from "@/lib/currentUser";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ const val = (form: FormData, k: string) => String(form.get(k) ?? "").trim() || n
 
 async function addAgent(form: FormData) {
   "use server";
+  await requireStaff();
   const name = val(form, "name");
   if (!name) return;
   await guard(() =>
@@ -34,6 +36,7 @@ async function addAgent(form: FormData) {
 
 async function saveAgent(form: FormData) {
   "use server";
+  await requireStaff();
   const id = String(form.get("id"));
   const name = val(form, "name");
   if (!name) return;
@@ -49,6 +52,7 @@ async function saveAgent(form: FormData) {
 
 async function toggleAgent(form: FormData) {
   "use server";
+  await requireStaff();
   const id = String(form.get("id"));
   const a = await prisma.agent.findUnique({ where: { id } });
   if (a) await prisma.agent.update({ where: { id }, data: { active: !a.active } });
@@ -59,6 +63,7 @@ async function toggleAgent(form: FormData) {
 /** Delete only agents with no calls, bookings or leads; others should be deactivated to keep history. */
 async function deleteAgent(form: FormData) {
   "use server";
+  await requireStaff();
   const id = String(form.get("id"));
   const a = await prisma.agent.findUnique({
     where: { id },

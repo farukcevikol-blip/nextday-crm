@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { currentUser } from "@/lib/currentUser";
 import { formatPhone, normalizePhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 const PER = [20, 50, 100];
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; page?: string; per?: string; msg?: string }> }) {
+  const isAgent = (await currentUser())?.role === "AGENT";
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   const status = sp.status === "inactive" ? "inactive" : sp.status === "all" ? "all" : "active";
@@ -57,7 +59,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <input type="hidden" name="per" value={per} />
           <button>Search</button>
         </form>
-        <a href={`/customers/export?${new URLSearchParams({ ...(q ? { q } : {}), status })}`} className="bk-btn" style={{ padding: "8px 14px", fontSize: 14 }}>Export customers</a>
+        {!isAgent && <a href={`/customers/export?${new URLSearchParams({ ...(q ? { q } : {}), status })}`} className="bk-btn" style={{ padding: "8px 14px", fontSize: 14 }}>Export customers</a>}
         <a href="/customers/new" className="bk-btn" style={{ padding: "8px 14px", fontSize: 14, background: "var(--brand)" }}>＋ Add New</a>
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, alignItems: "center", marginBottom: 8 }} className="pills">
