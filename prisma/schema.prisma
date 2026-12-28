@@ -101,6 +101,7 @@ model Lead {
   quotes          Quote[]
   messages        Message[]
   requests        PortalRequest[]
+  notes           LeadNote[]
   agentId         String?
   agent           Agent?      @relation(fields: [agentId], references: [id])
   calls           Call[]
@@ -116,6 +117,18 @@ model Lead {
 
   @@index([status])
   @@index([agentId])
+}
+
+/// What agents wrote about a lead (Leads page, Notes column).
+model LeadNote {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  body      String
+  author    String // name of the login that wrote it
+  createdAt DateTime @default(now())
+
+  @@index([leadId, createdAt])
 }
 
 /// "Start Leads fresh" (one row, id "default"): leads created before `since` are hidden while active.

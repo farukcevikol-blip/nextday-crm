@@ -8,6 +8,7 @@ import { LEAD_STATUSES, isLeadStatus } from "@/lib/leadStatus";
 import { StatusSelect } from "@/components/StatusSelect";
 import { SourceSelect } from "@/components/SourceSelect";
 import { AgentFilter } from "@/components/AgentFilter";
+import { LeadNotes } from "@/components/LeadNotes";
 import { LeadField } from "@/components/LeadField";
 import { parseRange } from "@/lib/dateRange";
 import { label } from "@/lib/calendar";
@@ -41,6 +42,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     },
     include: {
       agent: true,
+      notes: { orderBy: { createdAt: "desc" } },
       recordings: { orderBy: { startedAt: "desc" }, take: 1, select: { id: true } },
       // Missed queue rings are not calls the customer had; count answered legs and outbound attempts.
       _count: {
@@ -97,7 +99,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       </div>
       <table>
         <thead>
-          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Quote", "Agent", "Calls", "Texts", "Emails", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
+          <tr>{["Created", "Name", "Phone", "Email", "Source", "Status", "Notes", "Quote", "Agent", "Calls", "Texts", "Emails", "Recordings"].map((h) => <th key={h} style={{ ...cell, textAlign: "left" }}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {leads.map((l) => (
@@ -111,6 +113,18 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               </td>
               <td style={cell}><SourceSelect key={l.source} id={l.id} source={l.source} /></td>
               <td style={cell}><StatusSelect key={l.status} id={l.id} status={l.status} /></td>
+              <td style={cell}>
+                <LeadNotes
+                  id={l.id}
+                  title={l.name ?? (l.phone ? formatPhone(l.phone) : l.email ?? "Lead")}
+                  notes={l.notes.map((n) => ({
+                    id: n.id,
+                    body: n.body,
+                    author: n.author,
+                    at: n.createdAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+                  }))}
+                />
+              </td>
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
               <td style={cell}>{l.agent ? <a href={`/leads?agent=${l.agent.id}`} style={{ color: "inherit" }}>{l.agent.name}</a> : "–"}</td>
               <td style={cell}>{l._count.calls}</td>

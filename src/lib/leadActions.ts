@@ -6,6 +6,7 @@ import { linkRecentBooking } from "./emailIngest";
 import { linkEarlierCalls } from "./earlierCalls";
 import { checkLeadSoon } from "./existingLeads";
 import { mergeBareLead } from "./mergeLeads";
+import { currentUser } from "./currentUser";
 import { isLeadSource, isFrequency, isLeadStatus } from "@/lib/leadStatus";
 
 export async function setLeadStatus(form: FormData) {
@@ -37,6 +38,19 @@ export async function setLeadFrequency(form: FormData) {
   if (!id) return;
   await prisma.lead.update({ where: { id }, data: { frequency: isFrequency(value) ? value : null } });
   revalidatePath("/leads");
+}
+
+/** Adds a note to a lead, signed with the login's name. Returns an error text or null. */
+export async function addLeadNote(id: string, raw: string): Promise<string | null> {
+  const user = await currentUser();
+  if (!user) return "Please sign in again";
+  const body = raw.trim();
+  if (!body) return "Write a note first";
+  if (body.length > 5000) return "The note is too long (5,000 characters at most)";
+  if (!id || !(await prisma.lead.findUnique({ where: { id }, select: { id: true } }))) return "Lead not found";
+  await prisma.leadNote.create({ data: { leadId: id, body, author: user.name || "Unknown" } });
+  revalidatePath("/leads");
+  return null;
 }
 
 /** Inline edit on the Leads page: customer name, email or a missing phone. Returns an error text or null. */
