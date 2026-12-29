@@ -229,7 +229,8 @@ export function hadRecurringPlan(b: { id: string; userId: string; frequency?: st
   const real = plan.filter((x) => made(x) > Date.UTC(2000, 0, 1));
   // Visits of one plan are made at the same second, so a new plan does not count against itself.
   if (real.some((x) => made(x) < madeAt - 60_000 && new Date(x.service_date).getTime() >= madeAt - 45 * DAY)) return true;
-  const forecast = plan.filter((x) => !real.includes(x));
+  // Forecasted visits that follow from this booking itself are its own plan.
+  const forecast = plan.filter((x) => !real.includes(x) && String(x.forecasted_from_booking?.id ?? "") !== b.id);
   // A new plan's own forecasted visits have its frequency; another frequency is an older plan.
   if (isRecurringFreq(b.frequency)) return forecast.some((x) => x.frequency.name !== b.frequency);
   // One-time booking: the forecast is an older plan, unless staff made the plan after this booking.
@@ -238,15 +239,9 @@ export function hadRecurringPlan(b: { id: string; userId: string; frequency?: st
 }
 
 /** One customer's bookings from 45 days before `made` to 120 days after it, forecasted ones included. */
-async function customerVisits(token: string, raw: Obj, made: Date): Promise<Obj[]> {
+async function customerVisits(token: string, userId: string, made: Date): Promise<Obj[]> {
   const day = made.toLocaleDateString("en-CA", { timeZone: NY });
-  const window = { from: addDays(day, -45), to: addDays(day, 120) };
-  const phone = launch27PhoneQuery(raw.phone);
-  const out: Obj[] = [];
-  for (const query of [raw.email, phone, phone?.replace(/\D/g, "")]) {
-    if (query) out.push(...(await listBookings(token, { ...window, query: String(query) })));
-  }
-  return out;
+  return listBookings(token, { from: addDays(day, -45), to: addDays(day, 120), customers: userId });
 }
 
 /**
@@ -264,7 +259,7 @@ async function flagRecurringCustomers(token: string, late: () => boolean) {
     const b = (w.body ?? {}) as Obj;
     if (b.plan_checked === "true" || b.is_new_customer === "true" || !b.user_id) continue;
     try {
-      const had = hadRecurringPlan({ id: String(b.id), userId: String(b.user_id), frequency: b.frequency, made: w.createdAt }, await customerVisits(token, b, w.createdAt));
+      const had = hadRecurringPlan({ id: String(b.id), userId: String(b.user_id), frequency: b.frequency, made: w.createdAt }, await customerVisits(token, String(b.user_id), w.createdAt));
       await prisma.webhookEvent.update({ where: { id: w.id }, data: { body: { ...b, plan_checked: "true", ...(had ? { recurring_customer: "true" } : {}) } } });
       if (had) flagged++;
     } catch (e) {
