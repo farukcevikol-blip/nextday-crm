@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import type { LeadSource, LeadStatus } from "@prisma/client";
 import { prisma } from "./db";
-import { launch27CustomerBefore, launch27Login } from "./launch27Api";
+import { launch27CustomerBefore, launch27Login, launch27RecurringClient } from "./launch27Api";
 import { launch27NewCustomer } from "./leadBookings";
 import { phonesInText } from "./phone";
 
@@ -126,6 +126,36 @@ export async function checkLeadsAgainstLaunch27(opts: { deadlineMs?: number; all
   return out;
 }
 
+/**
+ * Existing customers who already had a recurring plan when they got in touch: flagged once, then
+ * the Leads page does not list them. `leadId`: check only this lead.
+ */
+export async function markRecurringClients(opts: { deadlineMs?: number; leadId?: string } = {}) {
+  const started = Date.now();
+  const leads = await prisma.lead.findMany({
+    where: { ...(opts.leadId ? { id: opts.leadId } : {}), status: "EXISTING_CUSTOMER", recurringClient: null, OR: [{ phone: { not: null } }, { email: { not: null } }] },
+    select: { id: true, phone: true, email: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  const out = { checked: 0, recurring: 0, errors: 0 };
+  if (leads.length === 0) return out;
+  const token = await launch27Login();
+  for (const l of leads) {
+    if (opts.deadlineMs != null && Date.now() - started > opts.deadlineMs) break;
+    try {
+      const recurringClient = await launch27RecurringClient(token, l, l.createdAt);
+      await prisma.lead.update({ where: { id: l.id }, data: { recurringClient } });
+      out.checked++;
+      if (recurringClient) out.recurring++;
+    } catch (e) {
+      console.error("launch27 recurring client check", e); // tried again at the next read
+      out.errors++;
+    }
+  }
+  return out;
+}
+
 /** Check one lead now. Returns true when it is an existing Launch27 customer. */
 export async function checkLeadNow(leadId: string) {
   const l = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, phone: true, email: true, createdAt: true, status: true, source: true, existingCheckedAt: true } });
@@ -133,8 +163,10 @@ export async function checkLeadNow(leadId: string) {
   if (await bookLeadsInBookingNotes(l.id)) return false;
   const token = await launch27Login();
   const existing = await launch27CustomerBefore(token, l, l.createdAt);
-  if (existing && l.status !== "SPAM") await markExisting(l);
-  else await prisma.lead.update({ where: { id: leadId }, data: { existingCheckedAt: new Date() } });
+  if (existing && l.status !== "SPAM") {
+    await markExisting(l);
+    await markRecurringClients({ leadId: l.id });
+  } else await prisma.lead.update({ where: { id: leadId }, data: { existingCheckedAt: new Date() } });
   return existing;
 }
 
@@ -193,6 +225,7 @@ export async function recheckExistingLeads(opts: { deadlineMs?: number } = {}) {
         source: l.sourceBeforeExisting ?? "OTHER",
         statusBeforeExisting: null,
         sourceBeforeExisting: null,
+        recurringClient: null,
         existingCheckedAt: new Date(),
       },
     });

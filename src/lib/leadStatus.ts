@@ -18,6 +18,10 @@ export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
  * Not new leads: left out of counts and conversion. Existing clients still show on the Leads page,
  * as "Booked (existing)" (user rule); spam only when its filter is picked.
  */
+/** Existing customers with a recurring plan are never listed on Leads (user rule, Dec 29, 2026). */
+export const NOT_RECURRING_CLIENT = {
+  OR: [{ status: { not: "EXISTING_CUSTOMER" as const } }, { recurringClient: null }, { recurringClient: false }],
+};
 export const NOT_LEAD_STATUSES: LeadStatus[] = ["SPAM", "EXISTING_CUSTOMER"];
 
 export const statusLabel = (s: LeadStatus) =>

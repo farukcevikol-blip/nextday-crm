@@ -4,7 +4,7 @@ import { formatPhone } from "@/lib/phone";
 import { isGoogleRelay } from "@/lib/googleRequest";
 import { badPhone } from "@/lib/emailLead";
 import type { LeadStatus } from "@prisma/client";
-import { LEAD_STATUSES, isLeadStatus } from "@/lib/leadStatus";
+import { LEAD_STATUSES, NOT_RECURRING_CLIENT, isLeadStatus } from "@/lib/leadStatus";
 import { StatusSelect } from "@/components/StatusSelect";
 import { SourceSelect } from "@/components/SourceSelect";
 import { AgentFilter } from "@/components/AgentFilter";
@@ -37,6 +37,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     where: {
       // Spam leads are hidden unless the Spam filter is picked. Existing clients are booked too.
       status: status === "BOOKED" ? { in: ["BOOKED", "EXISTING_CUSTOMER"] } : status ?? { not: "SPAM" },
+      ...NOT_RECURRING_CLIENT,
       ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
       ...(range ? { createdAt: { gte: laterOf(range.since, reset), lt: range.until } } : reset ? { createdAt: { gte: reset } } : {}),
     },
