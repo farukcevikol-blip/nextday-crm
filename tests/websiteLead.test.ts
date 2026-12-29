@@ -36,6 +36,15 @@ describe("website leads", () => {
     expect(parseLeadEmail(e).source).toBe("GOOGLE");
   });
 
+  it("reads the site's own source before utm_source, and a bare gclid as Google", () => {
+    const src = (b: Record<string, unknown>) => parseLeadEmail(websiteLeadToEmail({ name: "Ann Poe", phone: "7035550111", ...b }, NOW)).source;
+    expect(src({ source: "google/cpc", utm_source: "newsletter", gclid: "x" })).toBe("GOOGLE");
+    expect(src({ source: "yelp/referral" })).toBe("YELP");
+    expect(src({ gclid: "x" })).toBe("GOOGLE");
+    expect(src({ source: "facebook/paid", utm_source: "facebook" })).toBe("OTHER");
+    expect(src({ source: "direct" })).toBe("OTHER");
+  });
+
   it("is not a lead without phone and email", () => {
     const p = parseLeadEmail(websiteLeadToEmail({ name: "No Contact", zip: "22030" }, NOW));
     expect(p.phone).toBeNull();

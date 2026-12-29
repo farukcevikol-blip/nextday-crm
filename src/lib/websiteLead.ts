@@ -34,7 +34,8 @@ export function websiteLeadToEmail(body: Record<string, unknown>, now = Date.now
     ["Quoted price", f("quoted_price")],
     ["Preferred date", f("preferred_date")],
     ["Message", f("message", "notes")],
-    ["Source", f("utm_source", "source")],
+    // The site's own `source` ("google/cpc") already takes the ad click into account; utm_source is the fallback.
+    ["Source", f("source", "utm_source") ?? (f("gclid") ? "google (ad click)" : null)],
     ["Campaign", f("utm_campaign")],
     ["Page", f("source_page", "page")],
   ];
