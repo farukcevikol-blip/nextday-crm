@@ -15,9 +15,13 @@ describe("bookedBefore", () => {
   it("a booking made days before the lead = existing customer", () => {
     expect(bookedBefore([{ created_at: "2026-12-08T15:00:00Z" }], lead)).toBe(true);
   });
+  it("booked yesterday or this morning and calls today = existing customer", () => {
+    expect(bookedBefore([{ created_at: "2026-12-22T17:55:00Z" }], lead)).toBe(true);
+    expect(bookedBefore([{ created_at: "2026-12-23T14:00:00Z" }], lead)).toBe(true);
+  });
   it("a booking made during or after the call = new customer", () => {
     expect(bookedBefore([{ created_at: "2026-12-23T17:20:00Z" }], lead)).toBe(false);
-    expect(bookedBefore([{ created_at: "2026-12-23T08:00:00Z" }], lead)).toBe(false);
+    expect(bookedBefore([{ created_at: "2026-12-23T16:00:00Z" }], lead)).toBe(false);
     expect(bookedBefore([], lead)).toBe(false);
   });
 });

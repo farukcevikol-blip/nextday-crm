@@ -90,7 +90,7 @@ export async function markExistingCustomerLeadsAll() {
 }
 
 /**
- * Look up each lead's phone / email in Launch27. A booking made a day or more before the lead
+ * Look up each lead's phone / email in Launch27. A booking made 2 hours or more before the lead
  * came in means an existing customer: status Existing customer, source Existing.
  * Each lead is checked once (existingCheckedAt). `all` re-checks every lead.
  */

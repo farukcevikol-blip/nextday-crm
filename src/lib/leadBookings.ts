@@ -1,5 +1,6 @@
 import { reviveLead } from "./leadReset";
 import { prisma } from "./db";
+import { EXISTING_GAP_MS } from "./leadStatus";
 
 /** Launch27 is_new_customer of a booking, from its logged booking_created record (null = unknown). */
 export async function launch27NewCustomer(launch27Id: string): Promise<boolean | null> {
@@ -17,7 +18,7 @@ const OPEN = ["NEW", "QUOTED", "FOLLOW_UP", "FOLLOW_UP_1", "FOLLOW_UP_2", "FOLLO
 /**
  * Agents often book the customer in Launch27 while still on the call, so the booking reaches
  * the CRM before the call (and its lead) does. Link such a Launch27 booking (same phone or email,
- * made from 1 day before the lead on) to the lead and mark the lead BOOKED.
+ * made from 2 hours before the lead on) to the lead and mark the lead BOOKED.
  * Older bookings belong to existing customers and are left alone.
  */
 export async function linkLaunch27Booking(leadId: string): Promise<boolean> {
@@ -30,7 +31,7 @@ export async function linkLaunch27Booking(leadId: string): Promise<boolean> {
       launch27Id: { not: null },
       leadId: null,
       status: { not: "CANCELLED" },
-      createdAt: { gte: new Date(lead.createdAt.getTime() - 24 * 36e5) },
+      createdAt: { gte: new Date(lead.createdAt.getTime() - EXISTING_GAP_MS) },
       customer: { OR: who },
     },
     orderBy: { createdAt: "asc" },

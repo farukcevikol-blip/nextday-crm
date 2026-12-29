@@ -4,6 +4,7 @@ import { normalizeLaunch27Body, parseLaunch27Event } from "./launch27";
 import { ingestLaunch27Event } from "./ingest";
 import { applyLaunch27Status, scheduleFields, syncLaunch27Booking } from "./launch27Schedule";
 import { addDays, todayEastern } from "./calendar";
+import { EXISTING_GAP_MS } from "./leadStatus";
 
 /**
  * Launch27 → CRM without Zapier: the CRM signs in to Launch27's own API (Automaid API,
@@ -394,8 +395,7 @@ export function launch27PhoneQuery(e164: string | null | undefined): string | nu
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : null;
 }
 
-/** A booking made at least a day before `before` means the person was already a customer (pure). */
-export const EXISTING_GAP_MS = 864e5;
+/** A booking made EXISTING_GAP_MS or more before `before` means the person was already a customer (pure). */
 export function bookedBefore(bookings: Obj[], before: Date): boolean {
   return bookings.some((b) => {
     const made = b.created_at ? new Date(b.created_at).getTime() : NaN;
@@ -430,7 +430,7 @@ export async function launch27RecurringClient(token: string, who: { phone?: stri
   return false;
 }
 
-/** Was this phone / email already a Launch27 customer (a booking made a day or more before `before`)? */
+/** Was this phone / email already a Launch27 customer (a booking made EXISTING_GAP_MS or more before `before`)? */
 export async function launch27CustomerBefore(token: string, who: { phone?: string | null; email?: string | null }, before: Date) {
   const phone = launch27PhoneQuery(who.phone);
   if (phone && bookedBefore(await searchBookings(token, phone), before)) return true;
