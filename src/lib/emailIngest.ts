@@ -1,5 +1,6 @@
 import { reviveLead } from "./leadReset";
 import { checkLeadSoon } from "./existingLeads";
+import { EXISTING_GAP_MS } from "./leadStatus";
 import { prisma } from "./db";
 import { scrubText } from "./scrub";
 import { isGoogleRelay, parseGoogleRequest } from "./googleRequest";
@@ -26,7 +27,8 @@ export async function linkRecentBooking(leadId: string): Promise<boolean> {
       leadId: null,
       launch27Id: { not: null },
       status: { in: ["ACTIVE", "COMPLETED"] },
-      createdAt: { gte: new Date(Date.now() - 14 * 864e5) },
+      // An earlier booking means they were a customer already, not a lead who booked.
+      createdAt: { gte: new Date(Math.max(Date.now() - 14 * 864e5, lead.createdAt.getTime() - EXISTING_GAP_MS)) },
       customer: { OR: [lead.phone ? { phone: lead.phone } : {}, lead.email ? { email: lead.email } : {}].filter((x) => Object.keys(x).length) },
     },
     orderBy: { createdAt: "desc" },

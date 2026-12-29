@@ -68,9 +68,14 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   ];
   // A new Launch27 customer with no CRM lead is still a prospect the agent converted.
   const prospects = [...leads, ...l27New.map((x) => ({ id: `l27:${x.id}`, agentId: x.agentId, source: "OTHER" }))];
-  // Calls with leads hidden by the reset still count as calls, not as leads handled.
+  // Calls with leads hidden by the reset, existing customers or spam still count as calls, not as leads handled.
   const callLeadIds = [...new Set(calls.map((c) => c.leadId).filter((x): x is string => !!x))];
-  const hidden = new Set(reset ? (await prisma.lead.findMany({ where: { id: { in: callLeadIds }, createdAt: { lt: reset } }, select: { id: true } })).map((l) => l.id) : []);
+  const hidden = new Set(
+    (await prisma.lead.findMany({
+      where: { id: { in: callLeadIds }, OR: [{ status: { in: NOT_LEAD_STATUSES } }, ...(reset ? [{ createdAt: { lt: reset } }] : [])] },
+      select: { id: true },
+    })).map((l) => l.id),
+  );
   const kpiCalls = calls.map((c) => (c.leadId && hidden.has(c.leadId) ? { ...c, leadId: null } : c));
   const kpis = computeAgentKpis(agents.map((a) => a.id), kpiCalls, prospects, b)
     .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));

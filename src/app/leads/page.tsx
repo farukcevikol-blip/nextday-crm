@@ -4,7 +4,7 @@ import { formatPhone } from "@/lib/phone";
 import { isGoogleRelay } from "@/lib/googleRequest";
 import { badPhone } from "@/lib/emailLead";
 import type { LeadStatus } from "@prisma/client";
-import { LEAD_STATUSES, NOT_RECURRING_CLIENT, isLeadStatus } from "@/lib/leadStatus";
+import { LEAD_STATUSES, NOT_LEAD_STATUSES, NOT_RECURRING_CLIENT, isLeadStatus } from "@/lib/leadStatus";
 import { StatusSelect } from "@/components/StatusSelect";
 import { SourceSelect } from "@/components/SourceSelect";
 import { AgentFilter } from "@/components/AgentFilter";
@@ -35,8 +35,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const reset = await leadsSince(); // "start Leads fresh": older leads are hidden
   const leads = await prisma.lead.findMany({
     where: {
-      // Spam leads are hidden unless the Spam filter is picked. Existing clients are booked too.
-      status: status === "BOOKED" ? { in: ["BOOKED", "EXISTING_CUSTOMER"] } : status ?? { not: "SPAM" },
+      // Spam and existing customers are hidden unless their own filter is picked.
+      status: status ?? { notIn: NOT_LEAD_STATUSES },
       ...NOT_RECURRING_CLIENT,
       ...(agent === "none" ? { agentId: null } : agent ? { agentId: agent } : {}),
       ...(range ? { createdAt: { gte: laterOf(range.since, reset), lt: range.until } } : reset ? { createdAt: { gte: reset } } : {}),
@@ -74,7 +74,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       if (v && m.leadId) typed.set(m.leadId, v);
     }
   }
-  // Existing clients are listed, but never counted as new leads.
+  // Under their own filter existing customers are listed, but never counted as new leads.
   const existing = leads.filter((l) => l.status === "EXISTING_CUSTOMER").length;
   return (
     <>

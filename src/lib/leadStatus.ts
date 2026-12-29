@@ -14,14 +14,17 @@ export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
   { value: "EXISTING_CUSTOMER", label: "Booked (existing)" },
 ];
 
-/**
- * Not new leads: left out of counts and conversion. Existing clients still show on the Leads page,
- * as "Booked (existing)" (user rule); spam only when its filter is picked.
- */
-/** Existing customers with a recurring plan are never listed on Leads (user rule, Dec 29, 2026). */
+/** A booking made this long before someone gets in touch means they were already a customer (agents book during the call). */
+export const EXISTING_GAP_MS = 2 * 36e5;
+
+/** Existing customers with a recurring plan are not listed on Leads, not even under the existing filter (user rule, Dec 29, 2026). */
 export const NOT_RECURRING_CLIENT = {
   OR: [{ status: { not: "EXISTING_CUSTOMER" as const } }, { recurringClient: null }, { recurringClient: false }],
 };
+/**
+ * Not leads: left out of the Leads page, counts and conversion; listed only when their own filter is
+ * picked. A customer who already booked is not a lead, whatever they call about (user rule, Dec 29, 2026).
+ */
 export const NOT_LEAD_STATUSES: LeadStatus[] = ["SPAM", "EXISTING_CUSTOMER"];
 
 export const statusLabel = (s: LeadStatus) =>
