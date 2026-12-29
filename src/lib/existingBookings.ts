@@ -74,6 +74,8 @@ export async function launch27OnlyBookings(since: Date, until: Date, opts: { inc
     else if (e.customer_phone && COMPANY_NUMBERS.has(e.customer_phone)) continue;
     // Another visit of a plan the customer already has, or a date change (set by the direct read).
     else if ((w.body as Record<string, unknown> | null)?.repeat_visit === "true") continue;
+    // The customer already had a recurring plan: a changed visit or an extra one-time cleaning is not counted.
+    else if ((w.body as Record<string, unknown> | null)?.recurring_customer === "true") continue;
     else if (w.createdAt >= since && w.createdAt < until && !created.has(e.id)) {
       created.set(e.id, {
         id: e.id, at: w.createdAt, customer: e.customer_name ?? null, phone: e.customer_phone, amount: e.amount ?? null,

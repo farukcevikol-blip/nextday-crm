@@ -212,6 +212,64 @@ export function isRepeatVisit(b: Obj, active: Obj[], cancelled: Obj[]): boolean 
   return cancelled.some((x) => x.id !== b.id && x.user?.id === uid && made(x) < made(b) && Math.abs(day(x) - day(b)) <= 14 * 864e5);
 }
 
+const DAY = 864e5;
+const isRecurringFreq = (f: unknown) => !!String(f ?? "").trim() && !/one[\s-]*time/i.test(String(f));
+
+/**
+ * Did this customer already have a recurring plan (weekly, biweekly, every 3 weeks, monthly…) when
+ * the booking was made? Then a changed visit, a new frequency or an extra one-time cleaning is not
+ * counted as an existing-customer booking (user rule, Dec 29, 2026). Pure.
+ * `visits`: the customer's Launch27 bookings around that time, forecasted ones included. Launch27
+ * gives forecasted visits the created time "0001-01-01", so when their plan started is not known.
+ */
+export function hadRecurringPlan(b: { id: string; userId: string; frequency?: string | null; made: Date }, visits: Obj[]): boolean {
+  const madeAt = b.made.getTime();
+  const plan = visits.filter((x) => String(x.user?.id ?? "") === b.userId && String(x.id ?? "") !== b.id && isRecurringFreq(x.frequency?.name));
+  const made = (x: Obj) => new Date(x.created_at ?? 0).getTime();
+  const real = plan.filter((x) => made(x) > Date.UTC(2000, 0, 1));
+  // Visits of one plan are made at the same second, so a new plan does not count against itself.
+  if (real.some((x) => made(x) < madeAt - 60_000 && new Date(x.service_date).getTime() >= madeAt - 45 * DAY)) return true;
+  // Forecasted visits that follow from this booking itself are its own plan.
+  const forecast = plan.filter((x) => !real.includes(x) && String(x.forecasted_from_booking?.id ?? "") !== b.id);
+  // A new plan's own forecasted visits have its frequency; another frequency is an older plan.
+  if (isRecurringFreq(b.frequency)) return forecast.some((x) => x.frequency.name !== b.frequency);
+  // One-time booking: the forecast is an older plan, unless staff made the plan after this booking.
+  const planCameLater = real.some((x) => made(x) >= madeAt - 60_000 && !/^system$/i.test(String(x.created_by?.name ?? "")));
+  return forecast.length > 0 && !planCameLater;
+}
+
+/** One customer's bookings from 45 days before `made` to 120 days after it, forecasted ones included. */
+async function customerVisits(token: string, userId: string, made: Date): Promise<Obj[]> {
+  const day = made.toLocaleDateString("en-CA", { timeZone: NY });
+  return listBookings(token, { from: addDays(day, -45), to: addDays(day, 120), customers: userId });
+}
+
+/**
+ * Look once at each logged booking of an existing customer and flag the ones whose customer already
+ * had a recurring plan. Runs after every read, so bookings logged before this rule are fixed too.
+ */
+async function flagRecurringCustomers(token: string, late: () => boolean) {
+  const events = await prisma.webhookEvent.findMany({
+    where: { source: "launch27", event: "booking_created", createdAt: { gte: new Date(Date.now() - 45 * DAY) }, body: { path: ["via"], equals: "launch27_api" } },
+    orderBy: { createdAt: "desc" },
+  });
+  let flagged = 0;
+  for (const w of events) {
+    if (late()) break;
+    const b = (w.body ?? {}) as Obj;
+    if (b.plan_checked === "true" || b.is_new_customer === "true" || !b.user_id) continue;
+    try {
+      const had = hadRecurringPlan({ id: String(b.id), userId: String(b.user_id), frequency: b.frequency, made: w.createdAt }, await customerVisits(token, String(b.user_id), w.createdAt));
+      await prisma.webhookEvent.update({ where: { id: w.id }, data: { body: { ...b, plan_checked: "true", ...(had ? { recurring_customer: "true" } : {}) } } });
+      if (had) flagged++;
+    } catch (e) {
+      console.error("launch27 recurring plan check", e); // tried again at the next read
+      break;
+    }
+  }
+  return flagged;
+}
+
 /** Booking ids already logged per event (from the webhook log, Zapier's and ours). */
 async function loggedIds(event: string, since: Date) {
   const rows = await prisma.webhookEvent.findMany({ where: { source: "launch27", event, createdAt: { gte: since } }, select: { body: true } });
@@ -262,7 +320,7 @@ export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
     loggedIds("booking_completed", logSince),
   ]);
   const newCache = new Map<string, Date | null>();
-  const counts = { checked: active.length + cancelled.length, created: 0, updated: 0, cancelled: 0, completed: 0 };
+  const counts = { checked: active.length + cancelled.length, created: 0, updated: 0, cancelled: 0, completed: 0, recurringCustomers: 0 };
 
   for (const b of active) {
     if (late()) break;
@@ -320,6 +378,7 @@ export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
     cancels.add(id);
     counts.cancelled++;
   }
+  counts.recurringCustomers = await flagRecurringCustomers(token, late);
   return counts;
 }
 

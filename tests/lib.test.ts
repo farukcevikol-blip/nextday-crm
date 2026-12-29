@@ -655,7 +655,7 @@ describe("Launch27 import rows", () => {
   });
 });
 
-import { apiBookingToRaw, isRepeatVisit, newCustomerByDates } from "../src/lib/launch27Api";
+import { apiBookingToRaw, hadRecurringPlan, isRepeatVisit, newCustomerByDates } from "../src/lib/launch27Api";
 import { scheduleFields as sf2, priceFields as pf2, madeAt } from "../src/lib/launch27Schedule";
 import { normalizeLaunch27Body as nb2, parseLaunch27Event as pe2 } from "../src/lib/launch27";
 describe("Launch27 API → CRM (no Zapier)", () => {
@@ -698,9 +698,32 @@ describe("Launch27 API → CRM (no Zapier)", () => {
     const active = [tina(2, "2026-12-22T15:00:00Z", "2026-12-16T05:26:00Z"), next];
     expect(isRepeatVisit(next, active, [])).toBe(true); // next weekly visit made by hand
     const extra = tina(4, "2026-12-30T15:00:00Z", "2026-12-22T13:04:00Z", "One Time");
-    expect(isRepeatVisit(extra, [...active, extra], [])).toBe(false); // an extra one-time cleaning counts
+    expect(isRepeatVisit(extra, [...active, extra], [])).toBe(false); // left to hadRecurringPlan
     const moved = tina(5, "2026-12-31T15:00:00Z", "2026-12-22T13:04:00Z", "One Time");
     expect(isRepeatVisit(moved, [moved], [tina(1, "2026-12-27T15:00:00Z", "2026-12-01T10:00:00Z", "One Time")])).toBe(true); // date change
+  });
+  it("bookings of a customer with a recurring plan are not counted", () => {
+    const v = (id: number | null, day: string, made: string, freq: string, by = "Gem Cem", user = 7) => ({ id, user: { id: user }, frequency: { name: freq }, service_date: `${day}T15:00:00Z`, created_at: made, created_by: { name: by } });
+    const NONE = "0001-01-01T00:00:00Z"; // forecasted visit
+    const made = new Date("2026-12-28T15:00:00Z");
+    const one = { id: "50", userId: "7", frequency: "One Time", made };
+    const self = v(50, "2026-12-30", made.toISOString(), "One Time");
+    // Monthly customer whose Dec 30 visit was changed to One Time; the next ones are Monthly.
+    expect(hadRecurringPlan(one, [self, v(null, "2027-01-29", NONE, "Monthly")])).toBe(true);
+    for (const f of ["Weekly", "Biweekly", "Every 3 Weeks"]) expect(hadRecurringPlan(one, [self, v(41, "2026-12-20", "2026-12-01T10:00:00Z", f)])).toBe(true);
+    // Launch27 itself made the plan's next visit after the change.
+    expect(hadRecurringPlan(one, [self, v(60, "2027-01-29", "2026-12-28T16:00:00Z", "Monthly", "System"), v(null, "2027-02-26", NONE, "Monthly")])).toBe(true);
+    // Only one-time bookings, another customer's plan, or a plan that ended long ago: still counted.
+    expect(hadRecurringPlan(one, [self, v(40, "2026-12-01", "2026-11-20T10:00:00Z", "One Time")])).toBe(false);
+    expect(hadRecurringPlan(one, [self, v(null, "2027-01-29", NONE, "Monthly", "Gem Cem", 8)])).toBe(false);
+    expect(hadRecurringPlan(one, [self, v(40, "2026-06-01", "2026-05-20T10:00:00Z", "Weekly")])).toBe(false);
+    // The plan was started after this one-time booking.
+    expect(hadRecurringPlan(one, [self, v(61, "2027-01-05", "2026-12-28T18:00:00Z", "Weekly"), v(null, "2027-01-12", NONE, "Weekly")])).toBe(false);
+    // A one-time customer starts a plan: counted. A weekly customer moves to biweekly: not counted.
+    const plan = { ...one, frequency: "Biweekly" };
+    const own = [v(50, "2026-12-30", made.toISOString(), "Biweekly"), v(51, "2027-01-13", made.toISOString(), "Biweekly"), v(null, "2027-01-27", NONE, "Biweekly")];
+    expect(hadRecurringPlan(plan, own)).toBe(false);
+    expect(hadRecurringPlan(plan, [...own, v(41, "2026-12-22", "2026-12-08T10:00:00Z", "Weekly")])).toBe(true);
   });
   it("booked on = Launch27 created time", () => {
     expect(madeAt({ created_at: "2026-12-19T18:34:36.528Z" })?.toISOString()).toBe("2026-12-19T18:34:36.528Z");

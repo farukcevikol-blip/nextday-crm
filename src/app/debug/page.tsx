@@ -109,7 +109,7 @@ async function readLaunch27Now() {
     try {
       const r = await syncLaunch27FromApi({ deadlineMs: 240_000 });
       const l = await linkAllLaunch27Bookings();
-      msg = `Launch27 read: ${r.checked} bookings checked, ${r.created} new, ${r.updated} changed, ${r.cancelled} cancelled, ${r.completed} completed; ${l.linked} leads → Booked`;
+      msg = `Launch27 read: ${r.checked} bookings checked, ${r.created} new, ${r.updated} changed, ${r.cancelled} cancelled, ${r.completed} completed, ${r.recurringCustomers} of recurring customers no longer counted; ${l.linked} leads → Booked`;
     } catch (e) {
       msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
     }
