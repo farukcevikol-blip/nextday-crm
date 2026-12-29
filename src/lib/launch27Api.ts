@@ -4,7 +4,7 @@ import { normalizeLaunch27Body, parseLaunch27Event } from "./launch27";
 import { ingestLaunch27Event } from "./ingest";
 import { applyLaunch27Status, scheduleFields, syncLaunch27Booking } from "./launch27Schedule";
 import { addDays, todayEastern } from "./calendar";
-import { EXISTING_GAP_MS } from "./leadStatus";
+import { EXISTING_GAP_MS, RETURNING_AFTER_MS } from "./leadStatus";
 
 /**
  * Launch27 → CRM without Zapier: the CRM signs in to Launch27's own API (Automaid API,
@@ -112,6 +112,8 @@ export function apiBookingToRaw(b: Obj): Obj {
  * 14 days before it, e.g. after a quote). Recurring customers have much older accounts.
  */
 const NEW_WINDOW_MS = 14 * 864e5;
+/** The 12-month rule applies to bookings made from Dec 29, 2026 (New York) on. */
+const RETURNING_SINCE = new Date("2026-12-29T05:00:00Z");
 async function customerCreatedAt(token: string, userId: string, cache: Map<string, Date | null>) {
   if (cache.has(userId)) return cache.get(userId)!;
   let at: Date | null = null;
@@ -132,7 +134,16 @@ export const newCustomerByDates = (customerCreated: Date | null, bookingMade: Da
   !!customerCreated && customerCreated.getTime() >= bookingMade.getTime() - NEW_WINDOW_MS;
 async function isNewCustomer(token: string, userId: unknown, bookingMade: Date, cache: Map<string, Date | null>) {
   if (userId == null || userId === "") return false;
-  return newCustomerByDates(await customerCreatedAt(token, String(userId), cache), bookingMade);
+  if (newCustomerByDates(await customerCreatedAt(token, String(userId), cache), bookingMade)) return true;
+  // Back after 12 months: counted like a new customer, so their lead becomes Booked. Older bookings keep their numbers.
+  if (bookingMade < RETURNING_SINCE) return false;
+  try {
+    const visits = await listBookings(token, { customers: String(userId), options: "exclude_forecasted" });
+    return customerStatus(visits, bookingMade) === "returning";
+  } catch (e) {
+    console.error("launch27 returning customer check", e);
+    return false;
+  }
 }
 
 /**
@@ -395,14 +406,26 @@ export function launch27PhoneQuery(e164: string | null | undefined): string | nu
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : null;
 }
 
-/** A booking made EXISTING_GAP_MS or more before `before` means the person was already a customer (pure). */
-export function bookedBefore(bookings: Obj[], before: Date): boolean {
-  return bookings.some((b) => {
+export type CustomerStatus = "none" | "returning" | "current";
+
+/**
+ * Was this person a customer when they got in touch at `before`? Only bookings made EXISTING_GAP_MS
+ * or more before it count. "returning": the last cleaning was over 12 months ago, so they are a lead
+ * again. Pure.
+ */
+export function customerStatus(bookings: Obj[], before: Date): CustomerStatus {
+  const old = bookings.filter((b) => {
     const made = b.created_at ? new Date(b.created_at).getTime() : NaN;
     // Launch27's forecasted visits of a recurring booking carry created_at "0001-01-01": not a real time.
     if (Number.isNaN(made) || made < Date.UTC(2000, 0, 1)) return false;
     return made <= before.getTime() - EXISTING_GAP_MS;
   });
+  if (old.length === 0) return "none";
+  const recent = old.some((b) => {
+    const day = new Date(b.service_date ?? b.created_at).getTime();
+    return Number.isNaN(day) || day >= before.getTime() - RETURNING_AFTER_MS;
+  });
+  return recent ? "current" : "returning";
 }
 
 async function searchBookings(token: string, query: string): Promise<Obj[]> {
@@ -430,13 +453,17 @@ export async function launch27RecurringClient(token: string, who: { phone?: stri
   return false;
 }
 
-/** Was this phone / email already a Launch27 customer (a booking made EXISTING_GAP_MS or more before `before`)? */
-export async function launch27CustomerBefore(token: string, who: { phone?: string | null; email?: string | null }, before: Date) {
+/** Launch27 bookings of this phone / email, looked at together: is this a customer, a returning one, or neither? */
+export async function launch27CustomerStatus(token: string, who: { phone?: string | null; email?: string | null }, before: Date): Promise<CustomerStatus> {
   const phone = launch27PhoneQuery(who.phone);
-  if (phone && bookedBefore(await searchBookings(token, phone), before)) return true;
-  // Some customers' numbers are saved in Launch27 as plain digits (7038610823), which the form above does not find.
-  if (phone && bookedBefore(await searchBookings(token, phone.replace(/\D/g, "")), before)) return true;
   const email = who.email?.trim();
-  if (email && email.includes("@") && bookedBefore(await searchBookings(token, email), before)) return true;
-  return false;
+  let status: CustomerStatus = "none";
+  // Some customers' numbers are saved in Launch27 as plain digits (7038610823), which the "(703) …" form does not find.
+  for (const query of [phone, phone?.replace(/\D/g, ""), email?.includes("@") ? email : null]) {
+    if (!query) continue;
+    const s = customerStatus(await searchBookings(token, query), before); // newest visits first
+    if (s === "current") return s;
+    if (s === "returning") status = s;
+  }
+  return status;
 }
