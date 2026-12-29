@@ -27,7 +27,7 @@ export default async function ExistingBookingsPage({ searchParams }: { searchPar
     <>
       <p><a href={`/?${qs}`}>← Dashboard</a></p>
       <h1>Existing customer bookings{sp.agent ? ` · ${agents.get(sp.agent) ?? ""}` : ""}</h1>
-      <p className="muted-s">Bookings made in Launch27 for customers who are not new leads. The agent comes from Launch27 &quot;Created by&quot;. Not counted: date changes (the customer has a cancelled booking near the same date, or cancelled within 3 days before) and another visit of a recurring plan the customer already has. If a booking was only a date change, press &quot;Date change&quot;.</p>
+      <p className="muted-s">Bookings made in Launch27 for customers who are not new leads. The agent comes from Launch27 &quot;Created by&quot;. Not counted: date changes (the customer has a cancelled booking near the same date, or cancelled within 3 days before) and any booking of a customer who already has a recurring plan (weekly, biweekly, every 3 weeks, monthly), also a changed visit or a one-time cleaning. If a booking was only a date change, press &quot;Date change&quot;.</p>
       <div className="range-bar">
         <div className="pills">
           {[[1, "Today"], [7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => (
