@@ -717,6 +717,10 @@ describe("Launch27 API → CRM (no Zapier)", () => {
     expect(hadRecurringPlan(one, [self, v(40, "2026-12-01", "2026-11-20T10:00:00Z", "One Time")])).toBe(false);
     expect(hadRecurringPlan(one, [self, v(null, "2027-01-29", NONE, "Monthly", "Gem Cem", 8)])).toBe(false);
     expect(hadRecurringPlan(one, [self, v(40, "2026-06-01", "2026-05-20T10:00:00Z", "Weekly")])).toBe(false);
+    // The change split the plan: the monthly visits were made again together with the one-time one.
+    const split = [self, v(51, "2027-01-29", made.toISOString(), "Monthly"), v(null, "2027-02-26", NONE, "Monthly")];
+    expect(hadRecurringPlan(one, [...split, v(42, "2026-11-04", "2026-10-07T10:00:00Z", "Monthly")])).toBe(true);
+    expect(hadRecurringPlan({ id: "", userId: "7", made }, [...split, v(42, "2026-12-02", "2026-11-04T10:00:00Z", "Monthly")])).toBe(true); // the caller on Leads
     // The plan was started after this one-time booking.
     expect(hadRecurringPlan(one, [self, v(61, "2027-01-05", "2026-12-28T18:00:00Z", "Weekly"), v(null, "2027-01-12", NONE, "Weekly")])).toBe(false);
     // A one-time customer starts a plan: counted. A weekly customer moves to biweekly: not counted.

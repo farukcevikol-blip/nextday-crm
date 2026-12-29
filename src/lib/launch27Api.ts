@@ -233,15 +233,19 @@ export function hadRecurringPlan(b: { id: string; userId: string; frequency?: st
   const forecast = plan.filter((x) => !real.includes(x) && String(x.forecasted_from_booking?.id ?? "") !== b.id);
   // A new plan's own forecasted visits have its frequency; another frequency is an older plan.
   if (isRecurringFreq(b.frequency)) return forecast.some((x) => x.frequency.name !== b.frequency);
+  // A changed visit can split the plan: the rest is made again at the same time as the one-time visit.
+  // Then an older visit (up to 100 days back) shows that the plan was there before.
+  const day = (x: Obj) => new Date(x.service_date).getTime();
+  if (real.some((x) => made(x) < madeAt - 60_000 && day(x) >= madeAt - 100 * DAY) && plan.some((x) => day(x) >= madeAt)) return true;
   // One-time booking: the forecast is an older plan, unless staff made the plan after this booking.
   const planCameLater = real.some((x) => made(x) >= madeAt - 60_000 && !/^system$/i.test(String(x.created_by?.name ?? "")));
   return forecast.length > 0 && !planCameLater;
 }
 
-/** One customer's bookings from 45 days before `made` to 120 days after it, forecasted ones included. */
+/** One customer's bookings from 100 days before `made` to 120 days after it, forecasted ones included. */
 async function customerVisits(token: string, userId: string, made: Date): Promise<Obj[]> {
   const day = made.toLocaleDateString("en-CA", { timeZone: NY });
-  return listBookings(token, { from: addDays(day, -45), to: addDays(day, 120), customers: userId });
+  return listBookings(token, { from: addDays(day, -100), to: addDays(day, 120), customers: userId });
 }
 
 /**
@@ -257,10 +261,10 @@ async function flagRecurringCustomers(token: string, late: () => boolean) {
   for (const w of events) {
     if (late()) break;
     const b = (w.body ?? {}) as Obj;
-    if (b.plan_checked === "true" || b.is_new_customer === "true" || !b.user_id) continue;
+    if (b.plan_checked === "2" || b.recurring_customer === "true" || b.is_new_customer === "true" || !b.user_id) continue;
     try {
       const had = hadRecurringPlan({ id: String(b.id), userId: String(b.user_id), frequency: b.frequency, made: w.createdAt }, await customerVisits(token, String(b.user_id), w.createdAt));
-      await prisma.webhookEvent.update({ where: { id: w.id }, data: { body: { ...b, plan_checked: "true", ...(had ? { recurring_customer: "true" } : {}) } } });
+      await prisma.webhookEvent.update({ where: { id: w.id }, data: { body: { ...b, plan_checked: "2", ...(had ? { recurring_customer: "true" } : {}) } } });
       if (had) flagged++;
     } catch (e) {
       console.error("launch27 recurring plan check", e); // tried again at the next read
@@ -407,6 +411,23 @@ async function searchBookings(token: string, query: string): Promise<Obj[]> {
   if (!r.ok) throw new Error(`Launch27 search ${r.status}`);
   const page = (await r.json()) as Obj[] | Obj;
   return Array.isArray(page) ? page : ((page.items ?? page.data ?? page.bookings ?? []) as Obj[]);
+}
+
+/** Did the person with this phone / email already have a recurring plan in Launch27 at `at`? */
+export async function launch27RecurringClient(token: string, who: { phone?: string | null; email?: string | null }, at: Date) {
+  const phone = launch27PhoneQuery(who.phone);
+  const email = who.email?.trim().toLowerCase();
+  const users = new Set<string>();
+  for (const query of [phone, phone?.replace(/\D/g, ""), email?.includes("@") ? email : null]) {
+    if (!query) continue;
+    for (const b of await searchBookings(token, query)) {
+      // The search also finds a number written in someone else's booking notes: that is not this person.
+      const same = (phone && launch27PhoneQuery(b.phone) === phone) || (email && String(b.user?.email ?? "").toLowerCase() === email);
+      if (same && b.user?.id != null) users.add(String(b.user.id));
+    }
+  }
+  for (const userId of users) if (hadRecurringPlan({ id: "", userId, made: at }, await customerVisits(token, userId, at))) return true;
+  return false;
 }
 
 /** Was this phone / email already a Launch27 customer (a booking made a day or more before `before`)? */
