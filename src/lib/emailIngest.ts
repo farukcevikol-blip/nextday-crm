@@ -110,6 +110,8 @@ export async function ingestLeadEmail(email: InboundEmail): Promise<EmailIngestR
         email: emailFree ? p.email : undefined,
         phone: phoneFree ? p.phone : undefined,
         serviceType: existing.serviceType ?? p.service ?? undefined,
+        // A lead first opened without a known source (a call, a plain form email) takes the one this message names.
+        source: existing.source === "OTHER" && p.source !== "OTHER" ? p.source : undefined,
         ...(phoneFree || emailFree ? { existingCheckedAt: null } : {}),
       },
     });
