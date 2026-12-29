@@ -1,5 +1,5 @@
 import { launch27ApiConfigured, syncLaunch27FromApi } from "@/lib/launch27Api";
-import { checkLeadsAgainstLaunch27, bookLeadsInBookingNotes, markRecurringClients } from "@/lib/existingLeads";
+import { checkLeadsAgainstLaunch27, bookLeadsInBookingNotes, markRecurringClients, restoreReturningLeads } from "@/lib/existingLeads";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -19,7 +19,9 @@ export async function GET(req: Request) {
     const inNotes = await bookLeadsInBookingNotes().catch((e) => ({ error: String(e) }));
     // Existing customers with a recurring plan are taken off the Leads page.
     const recurring = await markRecurringClients({ deadlineMs: 30_000 }).catch((e) => ({ error: String(e) }));
-    return Response.json({ ok: true, ...sync, existing, inNotes, recurring });
+    // Customers whose last cleaning was over 12 months ago are leads again.
+    const returning = await restoreReturningLeads({ deadlineMs: 20_000 }).catch((e) => ({ error: String(e) }));
+    return Response.json({ ok: true, ...sync, existing, inNotes, recurring, returning });
   } catch (e) {
     return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) });
   }

@@ -17,13 +17,17 @@ export const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
 /** A booking made this long before someone gets in touch means they were already a customer (agents book during the call). */
 export const EXISTING_GAP_MS = 2 * 36e5;
 
+/** A customer whose last cleaning is older than this is a lead again when they get in touch (user rule, Dec 29, 2026). */
+export const RETURNING_AFTER_MS = 365 * 864e5;
+
 /** Existing customers with a recurring plan are not listed on Leads, not even under the existing filter (user rule, Dec 29, 2026). */
 export const NOT_RECURRING_CLIENT = {
   OR: [{ status: { not: "EXISTING_CUSTOMER" as const } }, { recurringClient: null }, { recurringClient: false }],
 };
 /**
  * Not leads: left out of the Leads page, counts and conversion; listed only when their own filter is
- * picked. A customer who already booked is not a lead, whatever they call about (user rule, Dec 29, 2026).
+ * picked. A customer who already booked is not a lead, whatever they call about, unless their last
+ * cleaning was over 12 months ago (user rules, Dec 29, 2026).
  */
 export const NOT_LEAD_STATUSES: LeadStatus[] = ["SPAM", "EXISTING_CUSTOMER"];
 
