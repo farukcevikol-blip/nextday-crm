@@ -85,7 +85,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       )}
       {range && (
         <p className="muted-s">
-          New leads {range.days === 1 ? "today" : range.days ? `in the last ${range.days} days` : `from ${label(range.from!, { month: "short", day: "numeric" })} to ${label(range.to!, { month: "short", day: "numeric" })}`}: <strong>{leads.length - existing}</strong>{existing > 0 && ` + ${existing} existing client${existing === 1 ? "" : "s"}, not counted`} · <a href={`/?${range.qs}`}>← Dashboard</a> · <a href="/leads">Show all leads</a>
+          New leads {range.days === 1 ? "today" : range.days ? `in the last ${range.days} days` : `from ${label(range.from!, { month: "short", day: "numeric" })} to ${label(range.to!, { month: "short", day: "numeric" })}`}: <strong>{leads.length - existing}</strong> · <a href={`/?${range.qs}`}>← Dashboard</a> · <a href="/leads">Show all leads</a>
         </p>
       )}
       <div style={{ marginBottom: 12 }}>
