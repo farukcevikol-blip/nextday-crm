@@ -191,6 +191,8 @@ export async function syncLaunch27Booking(rawBody: unknown, opts: { updateOnly?:
       ...(madeAt(raw) ? { createdAt: madeAt(raw)! } : {}),
     },
   });
+  // The next visit of a plan says nothing about the customer's lead (they may be this month's new customer).
+  if (raw.auto_visit === "true") return "created";
   try {
     await markExistingCustomerLead({ phone: e.customer_phone, email: e.customer_email }, madeAt(raw) ?? new Date());
   } catch (err) {

@@ -1,3 +1,4 @@
+import { PEOPLE } from "@/lib/selfBooking";
 import { prisma } from "@/lib/db";
 import { LEAD_SOURCES } from "@/lib/leadStatus";
 import { createQuote } from "@/lib/quotes";
@@ -16,7 +17,7 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const [lead, agents, usual] = await Promise.all([
     sp.lead ? prisma.lead.findUnique({ where: { id: sp.lead } }) : null,
-    prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.agent.findMany({ where: { active: true, ...PEOPLE }, orderBy: { name: "asc" } }),
     usualPackagePrices(),
   ]);
   const testMode = !emailConfigured() || !smsConfigured();

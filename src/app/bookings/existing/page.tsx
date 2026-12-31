@@ -69,7 +69,7 @@ export default async function ExistingBookingsPage({ searchParams }: { searchPar
               <td>{b.serviceDate ?? "–"}</td>
               <td>
                 {b.agentId ? agents.get(b.agentId) : (b.createdBy ?? "–")}
-                {b.agentId && b.createdBy ? <div className="muted-s">{b.createdBy}</div> : null}
+                {b.agentId && b.createdBy && b.createdBy !== agents.get(b.agentId) ? <div className="muted-s">{b.createdBy}</div> : null}
               </td>
               <td style={{ textAlign: "right", fontWeight: 600 }}>{b.amount != null ? `$${b.amount.toFixed(2)}` : "–"}</td>
               <td><span className={`badge ${b.cancelled ? "LOST" : "BOOKED"}`}>{b.cancelled ? "cancelled" : "active"}</span></td>

@@ -1,3 +1,4 @@
+import { SELF_BOOKING_ID } from "@/lib/selfBooking";
 import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import { prisma } from "@/lib/db";
@@ -78,7 +79,9 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   );
   const kpiCalls = calls.map((c) => (c.leadId && hidden.has(c.leadId) ? { ...c, leadId: null } : c));
   const kpis = computeAgentKpis(agents.map((a) => a.id), kpiCalls, prospects, b)
-    .sort((x, y) => (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
+    // Nobody handled a self booking: no conversion rate, and the row stays under the agents.
+    .map((k) => (k.agentId === SELF_BOOKING_ID ? { ...k, conversionRate: null } : k))
+    .sort((x, y) => Number(x.agentId === SELF_BOOKING_ID) - Number(y.agentId === SELF_BOOKING_ID) || (y.conversionRate ?? -1) - (x.conversionRate ?? -1));
   const name = new Map(agents.map((a) => [a.id, a.name]));
   // Incoming = answered calls on the NextDay New line; outgoing = calls agents made to leads.
   const incoming = calls.filter((c) => c.direction === "inbound");
