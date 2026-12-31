@@ -30,7 +30,9 @@ export async function mergeBareLead(fromId: string, toId: string): Promise<boole
         name: to.name ?? from.name,
         email: to.email ?? from.email,
         serviceType: to.serviceType ?? from.serviceType,
-        agentId: to.agentId ?? from.agentId,
+        // An agent picked by hand wins over one set by a call.
+        agentId: from.agentLocked && !to.agentLocked ? from.agentId : (to.agentId ?? from.agentId),
+        agentLocked: to.agentLocked || from.agentLocked,
         source: to.source === "OTHER" ? from.source : to.source,
         status: to.status === "NEW" ? from.status : to.status,
         smsOptOut: to.smsOptOut || from.smsOptOut,

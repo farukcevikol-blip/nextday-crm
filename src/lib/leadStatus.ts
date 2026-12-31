@@ -57,3 +57,7 @@ export const FREQUENCIES: { value: Frequency; label: string }[] = [
 ];
 
 export const isFrequency = (s: string): s is Frequency => FREQUENCIES.some((x) => x.value === s);
+
+/** May an answered call give this lead to the agent who took it? Not once someone picked the agent by hand. */
+export const callSetsAgent = (l: { agentId: string | null; agentLocked: boolean; status: LeadStatus }) =>
+  !l.agentId || (l.status === "NEW" && !l.agentLocked);

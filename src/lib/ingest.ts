@@ -8,6 +8,7 @@ import type { ParsedCall, ParsedRecording, ParsedRing } from "./zoom";
 import { mapSource, type Launch27Event } from "./launch27";
 import { scrubPayload } from "./scrub";
 import { linkLaunch27Booking } from "./leadBookings";
+import { callSetsAgent } from "./leadStatus";
 import { holdDirectCall, holdDirectRecording, reapplyMatchedDirectCalls } from "./directCalls";
 
 /** Find a lead by phone, then email; create it if missing. */
@@ -88,7 +89,7 @@ export async function ingestZoomRing(r: ParsedRing) {
   let lead = await upsertLead({ phone: r.callerNumber, email: null, at: new Date() });
   if (r.event === "answered") {
     const agent = await findZoomAgent(r);
-    if (agent && (!lead.agentId || lead.status === "NEW")) lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
+    if (agent && callSetsAgent(lead)) lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
   }
   return lead;
 }
@@ -115,7 +116,7 @@ export async function ingestZoomCall(call: ParsedCall) {
   // A NEW lead's agent can still be corrected by a later answered leg.
   // An outbound attempt (even unanswered) gives an unassigned lead to the agent who dialed.
   const assigns = call.answered || (call.direction === "outbound" && !lead?.agentId);
-  if (lead && agent && assigns && (!lead.agentId || lead.status === "NEW")) {
+  if (lead && agent && assigns && callSetsAgent(lead)) {
     lead = await prisma.lead.update({ where: { id: lead.id }, data: { agentId: agent.id } });
   }
   // Booked in Launch27 during the call (before this lead existed)?
