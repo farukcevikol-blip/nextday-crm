@@ -32,6 +32,25 @@ export async function setLeadSource(form: FormData) {
   revalidatePath("/");
 }
 
+/**
+ * Give a lead to another agent. Its bookings that counted for the old agent (or nobody) move along,
+ * so the dashboard counts them for the new one. A later call does not change a hand-picked agent.
+ */
+export async function setLeadAgent(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const agentId = String(form.get("agentId") ?? "") || null;
+  if (!id) return;
+  const lead = await prisma.lead.findUnique({ where: { id }, select: { agentId: true } });
+  if (!lead || lead.agentId === agentId) return;
+  if (agentId && !(await prisma.agent.findUnique({ where: { id: agentId }, select: { id: true } }))) return;
+  await prisma.$transaction([
+    prisma.booking.updateMany({ where: { leadId: id, OR: [{ agentId: null }, { agentId: lead.agentId }] }, data: { agentId } }),
+    prisma.lead.update({ where: { id }, data: { agentId, agentLocked: !!agentId } }),
+  ]);
+  revalidatePath("/leads");
+  revalidatePath("/");
+}
+
 export async function setLeadFrequency(form: FormData) {
   const id = String(form.get("id") ?? "");
   const value = String(form.get("frequency") ?? "");

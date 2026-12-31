@@ -7,6 +7,7 @@ import type { LeadStatus } from "@prisma/client";
 import { LEAD_STATUSES, NOT_LEAD_STATUSES, NOT_RECURRING_CLIENT, isLeadStatus } from "@/lib/leadStatus";
 import { StatusSelect } from "@/components/StatusSelect";
 import { SourceSelect } from "@/components/SourceSelect";
+import { AgentSelect } from "@/components/AgentSelect";
 import { AgentFilter } from "@/components/AgentFilter";
 import { LeadNotes } from "@/components/LeadNotes";
 import { LeadField } from "@/components/LeadField";
@@ -127,7 +128,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 />
               </td>
               <td style={{ whiteSpace: "nowrap" }}>{l.quotedPrice ? <strong>${Number(l.quotedPrice)} </strong> : null}<a href={`/quotes/new?lead=${l.id}`} title="New quote">＋ Quote</a></td>
-              <td style={cell}>{l.agent ? <a href={`/leads?agent=${l.agent.id}`} style={{ color: "inherit" }}>{l.agent.name}</a> : "–"}</td>
+              <td style={cell}>
+                <AgentSelect key={l.agentId ?? "none"} id={l.id} agentId={l.agentId} agents={l.agent && !agents.some((a) => a.id === l.agentId) ? [...agents, { id: l.agent.id, name: l.agent.name }] : agents} />
+              </td>
               <td style={cell}>{l._count.calls}</td>
               <td style={{ whiteSpace: "nowrap" }}>
                 <a href={`/leads/${l.id}/texts`} className="text-link" title="Open text messages">💬 {l._count.messages || "Text"}</a>
