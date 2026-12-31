@@ -3,6 +3,11 @@ import { useEffect, useRef } from "react";
 
 const ITEMS = [
   {
+    href: "/leads/new",
+    label: "Lead",
+    icon: <path d="M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 20c0-3.6 3-5.5 7-5.5s7 1.9 7 5.5M19 8v6M16 11h6" />,
+  },
+  {
     href: "/quotes/new",
     label: "Quote",
     icon: <path d="M8 3h8l1 2h2v16H5V5h2l1-2zM8 3v3h8V3M8 11h8M8 15h5" />,
@@ -19,7 +24,7 @@ const ITEMS = [
   },
 ];
 
-/** "+ Create" button that opens a menu: Quote, Booking, Customer. */
+/** "+ Create" button that opens a menu: Lead, Quote, Booking, Customer. */
 export function CreateMenu() {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
