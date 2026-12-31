@@ -1,3 +1,4 @@
+import { PEOPLE } from "@/lib/selfBooking";
 import { laterOf, leadsSince } from "@/lib/leadReset";
 import { NOT_LEAD_STATUSES } from "@/lib/leadStatus";
 import type { LeadStatus } from "@prisma/client";
@@ -30,7 +31,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const now = new Date();
   const today = todayEastern(now);
   const start = easternMidnight(today);
-  const agents = await prisma.agent.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  const agents = await prisma.agent.findMany({ where: { active: true, ...PEOPLE }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const agentId = agents.some((a) => a.id === sp.agent) ? sp.agent : undefined;
   const mine = agentId ? { agentId } : {};
 

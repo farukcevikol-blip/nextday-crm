@@ -1,3 +1,4 @@
+import { SELF_BOOKING, ensureSelfBooking } from "./selfBooking";
 import { prisma } from "./db";
 import { scrubPayload } from "./scrub";
 import { normalizeLaunch27Body, parseLaunch27Event } from "./launch27";
@@ -96,7 +97,9 @@ export function apiBookingToRaw(b: Obj): Obj {
     tip: money(s.tip),
     final_price: money(s.total),
     payment_method: b.payment_method_info?.code ?? undefined,
-    created_by: b.created_by?.name ?? undefined,
+    // The customer's own login = booked online by themselves. Nobody = Launch27 made the next visit of a plan.
+    created_by: b.created_by?.role === "Customer" ? SELF_BOOKING : (b.created_by?.name ?? undefined),
+    auto_visit: b.created_by ? undefined : "true",
     is_new_customer: b.user?.is_new_customer === true ? "true" : "false",
     created_at: b.created_at ?? undefined,
     user_id: b.user?.id != null ? String(b.user.id) : undefined,
@@ -321,6 +324,7 @@ async function handle(event: "booking_created" | "booking_cancelled" | "booking_
 export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
   const started = Date.now();
   const late = () => opts.deadlineMs != null && Date.now() - started > opts.deadlineMs;
+  await ensureSelfBooking();
   const token = await login();
   const today = todayEastern();
   const window = { from: addDays(today, -3), to: addDays(today, 120) };
@@ -352,8 +356,9 @@ export async function syncLaunch27FromApi(opts: { deadlineMs?: number } = {}) {
       const key = raw.user_id ? seriesKey(raw.user_id, raw.created_at) : null;
       if (key && created.series.has(key)) continue;
       if (key) created.series.add(key);
-      raw.is_new_customer = (await isNewCustomer(token, raw.user_id, madeAt, newCache)) ? "true" : "false";
-      if (raw.is_new_customer === "false" && isRepeatVisit(b, active, cancelled)) raw.repeat_visit = "true";
+      // A visit Launch27 made by itself is on the scheduler, but it is nobody's new booking.
+      raw.is_new_customer = !raw.auto_visit && (await isNewCustomer(token, raw.user_id, madeAt, newCache)) ? "true" : "false";
+      if (raw.auto_visit || (raw.is_new_customer === "false" && isRepeatVisit(b, active, cancelled))) raw.repeat_visit = "true";
       await log("booking_created", raw, madeAt);
       await handle("booking_created", raw);
       created.add(id);
