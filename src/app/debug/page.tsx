@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/currentUser";
 import { callScope } from "@/lib/zoom";
 import { reprocessZoomEvents } from "@/lib/ingest";
+import { recoverMissedCalls } from "@/lib/recoverCalls";
 import { backfillDirectCalls, retryDirectCalls } from "@/lib/directCalls";
 import { backfillLaunch27Schedule } from "@/lib/launch27Schedule";
 import { easternMidnight } from "@/lib/dateRange";
@@ -58,6 +59,26 @@ async function retryDirect() {
   await requireAdmin();
   const n = await retryDirectCalls();
   redirect(`/debug?done=${encodeURIComponent(`Checked ${n} direct-line calls`)}`);
+}
+
+/** After the CRM was down: calls Zoom could not deliver. "find" only counts them, "add" puts them in. */
+async function missedCalls(form: FormData) {
+  "use server";
+  await requireAdmin();
+  const add = form.get("do") === "add";
+  let msg: string;
+  try {
+    const r = await recoverMissedCalls({ add });
+    const at = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "short" });
+    msg =
+      `${r.read} Zoom calls read (last 3 days), ${r.nextDay} are Next Day calls, ${r.missing} of them were missing` +
+      (r.first && r.last ? ` (${at(r.first)} to ${at(r.last)})` : "") +
+      (add ? `: ${r.added} added, ${r.newLeads} new leads` : ". Nothing was changed") +
+      (r.errors.length ? `. Problems: ${r.errors.slice(0, 2).join("; ")}` : "");
+  } catch (e) {
+    msg = `Error: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`;
+  }
+  redirect(`/debug?done=${encodeURIComponent(msg)}`);
 }
 
 async function backfillDirect() {
@@ -204,6 +225,8 @@ export default async function DebugPage({ searchParams }: { searchParams: Promis
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         <form action={retryDirect}><button type="submit">Check waiting calls again</button></form>
         <form action={backfillDirect}><button type="submit">Find past direct-line calls (7 days)</button></form>
+        <form action={missedCalls}><button type="submit" name="do" value="find">Find missed Next Day calls (last 3 days)</button></form>
+        <form action={missedCalls}><button type="submit" name="do" value="add">Add missed Next Day calls to Leads</button></form>
         <form action={scheduleToday}><button type="submit">Put today&apos;s Launch27 bookings on the scheduler</button></form>
         <form action={readLaunch27Now}><button type="submit">Read Launch27 now (no Zapier)</button></form>
         <form action={recheckRepeats}><button type="submit">Re-check Launch27 bookings (repeat visits, date changes)</button></form>

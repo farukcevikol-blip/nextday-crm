@@ -274,38 +274,49 @@ export async function syncZoomAccountCalls(fromDay: string, toDay: string) {
   return { stored, error: null as string | null };
 }
 
+/** Zoom users whose calls are read: everyone seen in calls so far + the CRM's agents. */
+export async function zoomCallUsers() {
+  const owners = (await prisma.callLeg.findMany({ where: { ownerId: { not: null } }, distinct: ["ownerId"], select: { ownerId: true } })).map((o) => o.ownerId!);
+  const agentIds = (await prisma.agent.findMany({ where: { zoomExtId: { not: null } }, select: { zoomExtId: true } })).map((a) => a.zoomExtId!);
+  return { owners, all: [...new Set([...owners, ...agentIds])] };
+}
+
+/** One Zoom user's call history, each call shaped like the webhook Zoom would have sent for it. */
+export async function zoomUserCallEvents(token: string, userId: string, fromDay: string, toDay: string) {
+  const events: Rec[] = [];
+  let next = "";
+  for (let page = 0; page < 50; page++) {
+    const qs = new URLSearchParams({ from: fromDay, to: toDay, page_size: "300", ...(next ? { next_page_token: next } : {}) });
+    const res = await fetch(`https://api.zoom.us/v2/phone/users/${encodeURIComponent(userId)}/call_history?${qs}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return { events, error: `${res.status} ${(await res.text()).slice(0, 160)}` };
+    const data = (await res.json()) as { call_logs?: Rec[]; call_elements?: Rec[]; next_page_token?: string };
+    const logs: Rec[] = data.call_logs?.length ? data.call_logs : (data.call_elements ?? []).map((e) => ({ ...e, id: e.id ?? e.call_element_id }));
+    for (const r of logs)
+      events.push({
+        event: r.direction === "outbound" ? "phone.caller_call_history_completed" : "phone.callee_call_history_completed",
+        payload: { object: { user_id: userId, call_logs: [{ ...r, duration: r.duration ?? r.talk_time, call_result: r.call_result ?? r.result }] } },
+      });
+    next = data.next_page_token ?? "";
+    if (!next) break;
+  }
+  return { events, error: null as string | null };
+}
+
 export async function syncZoomCallHistory(fromDay: string, toDay: string) {
   const { getZoomToken } = await import("./zoomApi");
   const token = await getZoomToken();
-  const owners = (await prisma.callLeg.findMany({ where: { ownerId: { not: null } }, distinct: ["ownerId"], select: { ownerId: true } })).map((o) => o.ownerId!);
-  const agentIds = (await prisma.agent.findMany({ where: { zoomExtId: { not: null } }, select: { zoomExtId: true } })).map((a) => a.zoomExtId!);
+  const { owners, all } = await zoomCallUsers();
   let stored = 0;
   const errors: string[] = [];
-  for (const userId of [...new Set([...owners, ...agentIds])]) {
-    let next = "";
-    for (let page = 0; page < 50; page++) {
-      const qs = new URLSearchParams({ from: fromDay, to: toDay, page_size: "300", ...(next ? { next_page_token: next } : {}) });
-      const res = await fetch(`https://api.zoom.us/v2/phone/users/${encodeURIComponent(userId)}/call_history?${qs}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        errors.push(`${res.status} ${(await res.text()).slice(0, 160)}`);
-        break;
-      }
-      const data = (await res.json()) as { call_logs?: Rec[]; call_elements?: Rec[]; next_page_token?: string };
-      const logs: Rec[] = data.call_logs?.length ? data.call_logs : (data.call_elements ?? []).map((e) => ({ ...e, id: e.id ?? e.call_element_id }));
-      const legs = logs.flatMap((r) =>
-        parseCallLegs({
-          event: r.direction === "outbound" ? "phone.caller_call_history_completed" : "phone.callee_call_history_completed",
-          payload: { object: { user_id: userId, call_logs: [{ ...r, duration: r.duration ?? r.talk_time, call_result: r.call_result ?? r.result }] } },
-        }),
-      );
-      await saveLegs(legs);
-      stored += legs.length;
-      next = data.next_page_token ?? "";
-      if (!next) break;
-    }
+  for (const userId of all) {
+    const { events, error } = await zoomUserCallEvents(token, userId, fromDay, toDay);
+    const legs = events.flatMap(parseCallLegs);
+    await saveLegs(legs);
+    stored += legs.length;
+    if (error) errors.push(error);
     if (errors.length >= 3) break; // e.g. missing scope: stop early
   }
   const acct = await syncZoomAccountCalls(fromDay, addDays(toDay, 1)).catch((e) => ({ stored: 0, error: String(e) }));
